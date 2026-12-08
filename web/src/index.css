@@ -563,7 +563,7 @@ textarea {
 
 .call-meta {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.35rem;
@@ -593,7 +593,8 @@ textarea {
   border-color: var(--down);
 }
 
-.badge-expired {
+.badge-expired,
+.badge-truncated {
   color: var(--wait);
   border-color: var(--wait);
 }
@@ -604,6 +605,22 @@ textarea {
   padding: 0.7rem 0.85rem;
   border-radius: 8px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.result-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.result-delivery p {
+  margin: 0;
+}
+
+.result-delivery code {
   overflow-wrap: anywhere;
 }
 

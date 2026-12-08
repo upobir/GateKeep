@@ -261,6 +261,8 @@ func (s *Server) holdResult(call db.ToolCall, value any, execErr error) (db.Tool
 	}
 	call.ExecutionStatus = &status
 	call.Result = &result
+	output := s.prepareOutput(call)
+	call.Output = &output
 	if err := s.store.UpdateToolCall(context.Background(), call); err != nil {
 		return call, err
 	}
@@ -310,6 +312,8 @@ func (s *Server) finishExecution(call db.ToolCall, value any, execErr error) (db
 	}
 	call.ExecutionStatus = &status
 	call.Result = &result
+	output := s.prepareOutput(call)
+	call.Output = &output
 	if err := s.store.UpdateToolCall(context.Background(), call); err != nil {
 		return call, err
 	}

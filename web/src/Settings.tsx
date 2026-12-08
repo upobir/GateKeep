@@ -46,6 +46,7 @@ export function Settings({ auth, onChange }: { auth: AuthInfo; onChange: () => v
       </form>
       <ApprovalTimeout />
       <ExecutionTimeout />
+      <OutputLimit />
       <RecentWindow />
       <Instructions />
       <ListenPort />
@@ -378,6 +379,66 @@ function ExecutionTimeout() {
       {error ? <p className="error">{error}</p> : null}
       {message ? <p>{message}</p> : <p>A command stops if it runs longer than this. A resource can set its own limit.</p>}
       <button type="submit">Save</button>
+    </form>
+  )
+}
+
+function OutputLimit() {
+  const [characters, setCharacters] = useState('20000')
+  const [loaded, setLoaded] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch('/api/settings/output-limit', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) {
+          setError(await errorMessage(response))
+          return
+        }
+        const body = (await response.json()) as { characters: number }
+        setCharacters(String(body.characters))
+        setLoaded(true)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Could not load the output limit')
+      })
+    return () => controller.abort()
+  }, [])
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setMessage('')
+    setError('')
+    try {
+      const response = await fetch('/api/settings/output-limit', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ characters: Number(characters) }),
+      })
+      if (!response.ok) {
+        setError(await errorMessage(response))
+        return
+      }
+      setMessage('Saved. Applies to new results.')
+    } catch {
+      setError('Could not save the output limit')
+    }
+  }
+
+  return (
+    <form onSubmit={save}>
+      <label>
+        MCP output limit (characters)
+        <input type="number" min={0} step={1} required disabled={!loaded}
+          value={characters} onChange={(event) => setCharacters(event.target.value)} />
+      </label>
+      <p>Default: 20,000 characters. 0 means unlimited. Larger results are saved as JSON files in the temp folder.
+        The client receives the file path and a short preview. History keeps the full result.</p>
+      {error ? <p className="error">{error}</p> : null}
+      {message ? <p>{message}</p> : null}
+      <button type="submit" disabled={!loaded}>Save</button>
     </form>
   )
 }

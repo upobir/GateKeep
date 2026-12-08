@@ -130,6 +130,8 @@ func New(port int, store *db.Store) (*Server, error) {
 	mux.HandleFunc("PUT /api/settings/execution-timeout", srv.requireSession(srv.handlePutExecutionTimeout))
 	mux.HandleFunc("GET /api/settings/recent-window", srv.requireSession(srv.handleGetRecentWindow))
 	mux.HandleFunc("PUT /api/settings/recent-window", srv.requireSession(srv.handlePutRecentWindow))
+	mux.HandleFunc("GET /api/settings/output-limit", srv.requireSession(srv.handleGetOutputLimit))
+	mux.HandleFunc("PUT /api/settings/output-limit", srv.requireSession(srv.handlePutOutputLimit))
 	mux.HandleFunc("GET /api/settings/instructions", srv.requireSession(srv.handleGetInstructions))
 	mux.HandleFunc("PUT /api/settings/instructions", srv.requireSession(srv.handlePutInstructions))
 	mux.HandleFunc("DELETE /api/settings/instructions", srv.requireSession(srv.handleResetInstructions))

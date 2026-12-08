@@ -57,6 +57,18 @@ Each resource has an editable extra text field, exposed to LLMs and harnesses as
 
 For AWS resources, install AWS CLI separately.
 
+## Large results
+
+Results over 20,000 characters are saved to a temporary JSON file. Your agent
+receives a short preview and the file path so it can read the full result.
+
+You can still see the full result in GateKeep. Truncated results show a
+**Truncated** badge and the file path; reviewing results before sending also
+shows what your agent will receive.
+
+Change the limit in **Settings → MCP output limit (characters)**, or set it to
+`0` for unlimited output.
+
 ## Build from source
 
 Requires Go, Node 22.12+, and Xcode Command Line Tools.
