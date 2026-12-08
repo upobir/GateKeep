@@ -24,8 +24,6 @@ func (t target) result(resp *http.Response, raw []byte) response {
 	}
 	contentType := resp.Header.Get("Content-Type")
 	switch {
-	case len(raw) > maxResponseBytes:
-		out.Note = fmt.Sprintf("body left out: larger than %d bytes", maxResponseBytes)
 	case len(raw) == 0:
 	case !utf8.Valid(raw):
 		out.Note = fmt.Sprintf("body left out: binary (%s, %d bytes)", contentTypeOr(contentType), len(raw))

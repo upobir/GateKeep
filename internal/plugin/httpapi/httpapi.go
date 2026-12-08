@@ -17,9 +17,6 @@ import (
 	"gatekeep/internal/plugin"
 )
 
-// maxResponseBytes caps how much of a response body is read and returned.
-const maxResponseBytes = 1 << 20
-
 // Plugin is the HTTP resource type.
 type Plugin struct{}
 
@@ -43,7 +40,7 @@ func (Plugin) Info() plugin.Info {
 			`headers is an object of strings. The Content-Type header decides what body is: application/json takes any JSON value; ` +
 			`application/x-www-form-urlencoded takes an object of strings; any other type, or no Content-Type (sent as text/plain), takes a string. ` +
 			`The result is {"status":200,"headers":{...},"body":...}. body is JSON when the response is JSON, otherwise text. ` +
-			`A binary or oversized body is left out and "note" says why.`,
+			`A binary body is left out and "note" says why.`,
 	}
 }
 
@@ -105,7 +102,7 @@ func (Plugin) Execute(ctx context.Context, command string, config, secrets map[s
 		return nil, target.redactError(err)
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

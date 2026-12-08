@@ -188,3 +188,35 @@ func quote(s string) string {
 	raw, _ := json.Marshal(s)
 	return string(raw)
 }
+
+func TestExecuteLargeResponse(t *testing.T) {
+	payload := strings.Repeat("x", 2<<20) + "end"
+	for _, contentType := range []string{"text/plain", "application/json"} {
+		t.Run(contentType, func(t *testing.T) {
+			body := payload
+			if contentType == "application/json" {
+				body = quote(payload)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", contentType)
+				_, _ = io.WriteString(w, body)
+			}))
+			defer server.Close()
+			got := run(t, `{"method":"GET","path":"/"}`, map[string]string{"host": strings.TrimPrefix(server.URL, "http://")}, nil)
+			if got.Note != "" || got.Status != http.StatusOK {
+				t.Fatalf("status = %d, note = %q", got.Status, got.Note)
+			}
+			var text string
+			if contentType == "application/json" {
+				if err := json.Unmarshal(got.Body.(json.RawMessage), &text); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				text = got.Body.(string)
+			}
+			if text != payload {
+				t.Fatalf("response length = %d, want %d", len(text), len(payload))
+			}
+		})
+	}
+}
