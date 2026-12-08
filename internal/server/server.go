@@ -43,8 +43,9 @@ type Server struct {
 	execMu sync.Mutex
 	execs  map[int64]*executionRun
 
-	caches   *cache.Store
-	notifier func(title, body, url string)
+	caches     *cache.Store
+	notifier   func(title, body, url string)
+	openOutput func(context.Context, string) error
 
 	// secretsMu covers password rotation and any read or write of a secret.
 	// Rotation copies every secret before deleting the old copies, so a write
@@ -83,16 +84,17 @@ func New(port int, store *db.Store) (*Server, error) {
 
 	baseCtx, stopBase := context.WithCancel(context.Background())
 	srv := &Server{
-		url:       "http://" + listener.Addr().String(),
-		listener:  listener,
-		store:     store,
-		hub:       newHub(),
-		baseCtx:   baseCtx,
-		stopBase:  stopBase,
-		sessions:  make(map[string]mcpSession),
-		approvals: make(map[int64]chan db.ToolCall),
-		execs:     make(map[int64]*executionRun),
-		caches:    cache.New(),
+		url:        "http://" + listener.Addr().String(),
+		listener:   listener,
+		store:      store,
+		hub:        newHub(),
+		baseCtx:    baseCtx,
+		stopBase:   stopBase,
+		sessions:   make(map[string]mcpSession),
+		approvals:  make(map[int64]chan db.ToolCall),
+		execs:      make(map[int64]*executionRun),
+		caches:     cache.New(),
+		openOutput: openOutputFile,
 	}
 	plugins, err := builtin.New()
 	if err != nil {
@@ -117,7 +119,7 @@ func New(port int, store *db.Store) (*Server, error) {
 	}
 
 	mux := http.NewServeMux()
- mux.HandleFunc("GET /api/version", srv.handleVersion)
+	mux.HandleFunc("GET /api/version", srv.handleVersion)
 	mux.HandleFunc("GET /api/auth", srv.handleAuth)
 	mux.HandleFunc("POST /api/setup", srv.handleSetup)
 	mux.HandleFunc("POST /api/unlock", srv.handleUnlock)
@@ -141,6 +143,7 @@ func New(port int, store *db.Store) (*Server, error) {
 	mux.HandleFunc("GET /api/history", srv.requireSession(srv.handleListHistory))
 	mux.HandleFunc("DELETE /api/history", srv.requireSession(srv.handleClearHistory))
 	mux.HandleFunc("GET /api/approvals/{id}", srv.requireSession(srv.handleGetApproval))
+	mux.HandleFunc("POST /api/approvals/{id}/output/open", srv.requireSession(srv.handleOpenOutputFile))
 	mux.HandleFunc("DELETE /api/approvals/{id}", srv.requireSession(srv.handleDeleteApproval))
 	mux.HandleFunc("POST /api/approvals/{id}/approve", srv.requireSession(srv.handleApprove))
 	mux.HandleFunc("POST /api/approvals/{id}/results", srv.requireSession(srv.handleSeeResults))

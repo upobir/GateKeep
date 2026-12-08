@@ -3,12 +3,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 
@@ -321,5 +323,103 @@ func TestOutputFilePreservesPluginMasking(t *testing.T) {
 	view := srv.presentApproval(context.Background(), call)
 	if strings.Contains(view.Result, secret) || !view.Truncated || view.ResultFilePath != outcome.FilePath {
 		t.Fatal("UI did not preserve masked result and delivery path")
+	}
+}
+
+func TestSavedOutputOpensNativeApp(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	ctx := context.Background()
+	store := openMCPStore(t)
+	srv := startMCPServer(t, store)
+	client := unlockedClient(t, srv)
+	opened := make(chan string, 4)
+	var failOpen atomic.Bool
+	srv.openOutput = func(_ context.Context, path string) error {
+		if failOpen.Load() {
+			return errors.New("cannot launch app")
+		}
+		opened <- path
+		return nil
+	}
+	if _, err := store.PutSetting(ctx, outputLimitKey, "1"); err != nil {
+		t.Fatal(err)
+	}
+	call := storedOutput(t, store, `null`)
+	call, err := srv.holdResult(call, map[string]string{"value": "বাংলা🙂", "secret": "*****"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := srv.URL() + "/api/approvals/" + strconv.FormatInt(call.ID, 10) + "/output/open"
+	locked, err := http.Post(endpoint, "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked.Body.Close()
+	if locked.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("locked access = %d", locked.StatusCode)
+	}
+	for _, status := range []string{db.ToolCallReview, db.ToolCallApproved} {
+		if status == db.ToolCallApproved {
+			call, err = store.FinishReview(ctx, call.ID, db.DecisionApprove, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		resp, err := client.Post(endpoint, "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("native open (%s): status=%d", status, resp.StatusCode)
+		}
+		select {
+		case path := <-opened:
+			if path != call.Output.FilePath {
+				t.Fatalf("opened %q instead of %q", path, call.Output.FilePath)
+			}
+		default:
+			t.Fatal("native opener was not called")
+		}
+
+	}
+	failOpen.Store(true)
+	failed, err := client.Post(endpoint, "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed.Body.Close()
+	if failed.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("native opener failure = %d", failed.StatusCode)
+	}
+	failOpen.Store(false)
+	if err := os.Remove(call.Output.FilePath); err != nil {
+		t.Fatal(err)
+	}
+	missing, err := client.Post(endpoint, "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing.Body.Close()
+	if missing.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing file = %d", missing.StatusCode)
+	}
+	for _, rejected := range []bool{false, true} {
+		next := storedOutput(t, store, `"inline"`)
+		if rejected {
+			next.Status = db.ToolCallRejected
+			next.Output = call.Output
+			if err := store.UpdateToolCall(ctx, next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		resp, err := client.Post(srv.URL()+"/api/approvals/"+strconv.FormatInt(next.ID, 10)+"/output/open", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("unavailable result = %d", resp.StatusCode)
+		}
 	}
 }

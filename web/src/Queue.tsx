@@ -174,6 +174,7 @@ function ApprovalCard({
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
   const [running, setRunning] = useState(false)
+  const [openingFile, setOpeningFile] = useState(false)
   const [error, setError] = useState('')
   const waiting = call.status === 'pending'
   const reviewing = call.status === 'review'
@@ -219,6 +220,19 @@ function ApprovalCard({
     }
   }
 
+  async function openResultFile() {
+    setOpeningFile(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/approvals/${call.id}/output/open`, { method: 'POST' })
+      if (!response.ok) setError(await errorMessage(response))
+    } catch {
+      setError('Could not reach GateKeep to open the saved output.')
+    } finally {
+      setOpeningFile(false)
+    }
+  }
+
   async function reject(event: FormEvent) {
     event.preventDefault()
     await decide('reject')
@@ -259,7 +273,10 @@ function ApprovalCard({
             <p>{reviewing
               ? 'The client will see a truncated preview and this file path when you send the results.'
               : 'The client was sent a truncated preview and this file path.'}</p>
-            <code>{call.resultFilePath}</code>
+            <button type="button" className="result-file-link" disabled={openingFile}
+              onClick={() => void openResultFile()} title="Open saved JSON result in its default app">
+              <code>{call.resultFilePath}</code>
+            </button>
           </div>
         ) : null}
         {notes.map((note) => (

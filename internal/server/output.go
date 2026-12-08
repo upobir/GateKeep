@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"time"
 	"unicode/utf8"
 
 	"gatekeep/internal/db"
@@ -148,4 +150,49 @@ func saveOutput(tempDir string, callID int64, raw string) (string, error) {
 		return "", err
 	}
 	return absolute, nil
+}
+
+// handleOpenOutputFile opens a call's saved result through the authenticated UI.
+// The path comes from the call record, never from a client-supplied file path.
+func (s *Server) handleOpenOutputFile(w http.ResponseWriter, r *http.Request) {
+	id, err := approvalID(r)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	if s.store == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database is unavailable"})
+		return
+	}
+	call, err := s.store.GetToolCall(r.Context(), id)
+	if err != nil {
+		writeApprovalError(w, err)
+		return
+	}
+	if (call.Status != db.ToolCallReview && call.Status != db.ToolCallApproved) || call.Output == nil || call.Output.FilePath == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no saved output for this call"})
+		return
+	}
+	file, err := os.Open(call.Output.FilePath)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "saved output file is no longer available"})
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "saved output file is no longer available"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.openOutput(ctx, call.Output.FilePath); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not open the saved output in its default app"})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func openOutputFile(ctx context.Context, path string) error {
+	return exec.CommandContext(ctx, "/usr/bin/open", path).Run()
 }

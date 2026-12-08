@@ -620,6 +620,17 @@ textarea {
   margin: 0;
 }
 
+button.result-file-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .result-delivery code {
   overflow-wrap: anywhere;
 }
