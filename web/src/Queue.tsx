@@ -16,6 +16,8 @@ export type Approval = {
   executionStatus?: string
   executionTimeoutSeconds?: number
   result?: string
+  truncated?: boolean
+  resultFilePath?: string
   createdAt: string
   decidedAt?: string
   finishedAt?: string
@@ -172,6 +174,7 @@ function ApprovalCard({
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
   const [running, setRunning] = useState(false)
+  const [openingFile, setOpeningFile] = useState(false)
   const [error, setError] = useState('')
   const waiting = call.status === 'pending'
   const reviewing = call.status === 'review'
@@ -217,6 +220,19 @@ function ApprovalCard({
     }
   }
 
+  async function openResultFile() {
+    setOpeningFile(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/approvals/${call.id}/output/open`, { method: 'POST' })
+      if (!response.ok) setError(await errorMessage(response))
+    } catch {
+      setError('Could not reach GateKeep to open the saved output.')
+    } finally {
+      setOpeningFile(false)
+    }
+  }
+
   async function reject(event: FormEvent) {
     event.preventDefault()
     await decide('reject')
@@ -252,6 +268,17 @@ function ApprovalCard({
         </div>
         <pre className="command">{commandText(call.resourceType ?? '', call.command, call.resourceConfig)}</pre>
         {result ? <pre className="result-box">{result}</pre> : null}
+        {result && call.truncated && call.resultFilePath ? (
+          <div className="result-delivery">
+            <p>{reviewing
+              ? 'The client will see a truncated preview and this file path when you send the results.'
+              : 'The client was sent a truncated preview and this file path.'}</p>
+            <button type="button" className="result-file-link" disabled={openingFile}
+              onClick={() => void openResultFile()} title="Open saved JSON result in its default app">
+              <code>{call.resultFilePath}</code>
+            </button>
+          </div>
+        ) : null}
         {notes.map((note) => (
           <p className="notice-box" key={note.label}>
             <span>{note.label}</span>
@@ -324,6 +351,7 @@ function CallBadges({ call }: { call: Approval }) {
     <div className="call-meta">
       {decision ? <span className={`badge badge-${decision.toLowerCase()}`}>{decision}</span> : null}
       {outcome ? <span className={`badge badge-${outcome.toLowerCase().replace(' ', '-')}`}>{outcome}</span> : null}
+      {call.truncated ? <span className="badge badge-truncated">Truncated</span> : null}
       {stamp ? <time className="time-left">{when(stamp)}</time> : null}
     </div>
   )

@@ -45,6 +45,8 @@ type approvalView struct {
 	ExecutionStatus         string            `json:"executionStatus,omitempty"`
 	ExecutionTimeoutSeconds int               `json:"executionTimeoutSeconds,omitempty"`
 	Result                  string            `json:"result,omitempty"`
+	Truncated               bool              `json:"truncated,omitempty"`
+	ResultFilePath          string            `json:"resultFilePath,omitempty"`
 	CreatedAt               string            `json:"createdAt"`
 	DecidedAt               string            `json:"decidedAt,omitempty"`
 	FinishedAt              string            `json:"finishedAt,omitempty"`
@@ -83,6 +85,10 @@ func approvalJSON(call db.ToolCall) approvalView {
 
 func (s *Server) presentApproval(ctx context.Context, call db.ToolCall) approvalView {
 	view := approvalJSON(call)
+	if (call.Status == db.ToolCallReview || call.Status == db.ToolCallApproved) && call.Output != nil && call.Output.FilePath != "" {
+		view.Truncated = true
+		view.ResultFilePath = call.Output.FilePath
+	}
 	if call.Status == db.ToolCallExecuting {
 		view.ExecutionTimeoutSeconds = int(s.callExecutionLimit(ctx, call) / time.Second)
 	}
@@ -554,7 +560,7 @@ func (s *Server) waitRun(id int64) bool {
 }
 
 func (s *Server) writeToolDecision(w http.ResponseWriter, rpcID json.RawMessage, call db.ToolCall, modern bool) {
-	outcome := decisionOutcome(call)
+	outcome := s.clientOutcome(call, decisionOutcome(call))
 	s.writeToolResult(w, rpcID, outcome.JSON(), outcome, !outcome.OK, modern)
 }
 
@@ -573,7 +579,9 @@ func decisionOutcome(call db.ToolCall) mcp.Outcome {
 	case db.ToolCallApproved:
 		if call.ExecutionStatus != nil && *call.ExecutionStatus == db.ExecutionOK && call.Result != nil {
 			var value any
-			if err := json.Unmarshal([]byte(*call.Result), &value); err == nil {
+			decoder := json.NewDecoder(strings.NewReader(*call.Result))
+			decoder.UseNumber()
+			if err := decoder.Decode(&value); err == nil {
 				return mcp.Ran(value)
 			}
 		}

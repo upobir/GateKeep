@@ -33,6 +33,14 @@ const (
 // ErrNotPending means the tool call was already approved, rejected, or expired.
 var ErrNotPending = errors.New("tool call is no longer pending")
 
+// ToolCallOutput records the prepared delivery format alongside the full result.
+// An empty FilePath means inline delivery, including file-write failures.
+type ToolCallOutput struct {
+	FilePath        string
+	Preview         string
+	TotalCharacters int
+}
+
 type ToolCall struct {
 	ID              int64
 	ResourceID      *int64
@@ -45,6 +53,7 @@ type ToolCall struct {
 	DecisionReason  *string
 	ExecutionStatus *string
 	Result          *string
+	Output          *ToolCallOutput
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	DecidedAt       *time.Time
@@ -56,16 +65,17 @@ func (s *Store) CreateToolCall(ctx context.Context, call ToolCall) (ToolCall, er
 		return ToolCall{}, fmt.Errorf("tool call is missing required fields")
 	}
 	now := time.Now().UTC()
+	outputPath, outputPreview, outputCharacters := outputValues(call.Output)
 	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO tool_calls(
 			resource_id, resource_name, harness_name,
 			command, reason, status, decision, decision_reason,
-			execution_status, result, created_at, updated_at, decided_at, finished_at
-		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			execution_status, result, output_file_path, output_preview, output_characters, created_at, updated_at, decided_at, finished_at
+		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		call.ResourceID, call.ResourceName, call.HarnessName,
 		call.Command, call.Reason, call.Status, call.Decision, call.DecisionReason,
-		call.ExecutionStatus, call.Result, formatTime(now), formatTime(now), formatTimePtr(call.DecidedAt), formatTimePtr(call.FinishedAt),
+		call.ExecutionStatus, call.Result, outputPath, outputPreview, outputCharacters, formatTime(now), formatTime(now), formatTimePtr(call.DecidedAt), formatTimePtr(call.FinishedAt),
 	)
 	if err != nil {
 		return ToolCall{}, err
@@ -84,7 +94,7 @@ func (s *Store) GetToolCall(ctx context.Context, id int64) (ToolCall, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, resource_id, resource_name, harness_name,
 			command, reason, status, decision, decision_reason,
-			execution_status, result, created_at, updated_at, decided_at, finished_at
+			execution_status, result, output_file_path, output_preview, output_characters, created_at, updated_at, decided_at, finished_at
 		FROM tool_calls WHERE id = ?
 	`, id)
 	call, err := scanToolCall(row)
@@ -99,6 +109,7 @@ func (s *Store) UpdateToolCall(ctx context.Context, call ToolCall) error {
 		return fmt.Errorf("tool call status is empty")
 	}
 	call.UpdatedAt = time.Now().UTC()
+	outputPath, outputPreview, outputCharacters := outputValues(call.Output)
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE tool_calls SET
 			status = ?,
@@ -106,11 +117,14 @@ func (s *Store) UpdateToolCall(ctx context.Context, call ToolCall) error {
 			decision_reason = ?,
 			execution_status = ?,
 			result = ?,
+			output_file_path = ?,
+			output_preview = ?,
+			output_characters = ?,
 			updated_at = ?,
 			decided_at = ?,
 			finished_at = ?
 		WHERE id = ?
-	`, call.Status, call.Decision, call.DecisionReason, call.ExecutionStatus, call.Result,
+	`, call.Status, call.Decision, call.DecisionReason, call.ExecutionStatus, call.Result, outputPath, outputPreview, outputCharacters,
 		formatTime(call.UpdatedAt), formatTimePtr(call.DecidedAt), formatTimePtr(call.FinishedAt), call.ID)
 	if err != nil {
 		return err
@@ -122,7 +136,7 @@ func (s *Store) ListPendingToolCalls(ctx context.Context) ([]ToolCall, error) {
 	return s.listToolCalls(ctx, `
 		SELECT id, resource_id, resource_name, harness_name,
 			command, reason, status, decision, decision_reason,
-			execution_status, result, created_at, updated_at, decided_at, finished_at
+			execution_status, result, output_file_path, output_preview, output_characters, created_at, updated_at, decided_at, finished_at
 		FROM tool_calls
 		WHERE status = ?
 		ORDER BY created_at, id
@@ -135,7 +149,7 @@ func (s *Store) ListQueueToolCalls(ctx context.Context) ([]ToolCall, error) {
 	return s.listToolCalls(ctx, `
 		SELECT id, resource_id, resource_name, harness_name,
 			command, reason, status, decision, decision_reason,
-			execution_status, result, created_at, updated_at, decided_at, finished_at
+			execution_status, result, output_file_path, output_preview, output_characters, created_at, updated_at, decided_at, finished_at
 		FROM tool_calls
 		WHERE status IN (?, ?, ?)
 		ORDER BY created_at, id
@@ -205,6 +219,9 @@ func (s *Store) ReopenToolCall(ctx context.Context, id int64) (ToolCall, error) 
 			decision_reason = NULL,
 			execution_status = NULL,
 			result = NULL,
+			output_file_path = NULL,
+			output_preview = '',
+			output_characters = 0,
 			created_at = ?,
 			updated_at = ?,
 			decided_at = NULL,
@@ -238,6 +255,9 @@ func (s *Store) BeginExecution(ctx context.Context, id int64) (ToolCall, error) 
 			decision_reason = NULL,
 			execution_status = NULL,
 			result = NULL,
+			output_file_path = NULL,
+			output_preview = '',
+			output_characters = 0,
 			updated_at = ?,
 			decided_at = ?,
 			finished_at = NULL
@@ -429,7 +449,7 @@ func (s *Store) listFinishedToolCalls(ctx context.Context, window RecentWindow, 
 	const columns = `
 		SELECT id, resource_id, resource_name, harness_name,
 			command, reason, status, decision, decision_reason,
-			execution_status, result, created_at, updated_at, decided_at, finished_at
+			execution_status, result, output_file_path, output_preview, output_characters, created_at, updated_at, decided_at, finished_at
 		FROM tool_calls`
 	if start, timed := window.Start(now); timed {
 		if history {
@@ -493,10 +513,12 @@ func scanToolCall(row rowScanner) (ToolCall, error) {
 	var decision, decisionReason, executionStatus, result sql.NullString
 	var createdAt, updatedAt string
 	var decidedAt, finishedAt sql.NullString
+	var outputPath sql.NullString
+	var output ToolCallOutput
 	err := row.Scan(
 		&call.ID, &resourceID, &call.ResourceName, &call.HarnessName,
 		&call.Command, &call.Reason, &call.Status, &decision, &decisionReason,
-		&executionStatus, &result, &createdAt, &updatedAt, &decidedAt, &finishedAt,
+		&executionStatus, &result, &outputPath, &output.Preview, &output.TotalCharacters, &createdAt, &updatedAt, &decidedAt, &finishedAt,
 	)
 	if err != nil {
 		return ToolCall{}, err
@@ -508,6 +530,10 @@ func scanToolCall(row rowScanner) (ToolCall, error) {
 	call.DecisionReason = nullString(decisionReason)
 	call.ExecutionStatus = nullString(executionStatus)
 	call.Result = nullString(result)
+	if outputPath.Valid {
+		output.FilePath = outputPath.String
+		call.Output = &output
+	}
 	call.CreatedAt, err = parseTime(createdAt)
 	if err != nil {
 		return ToolCall{}, err
@@ -525,4 +551,11 @@ func scanToolCall(row rowScanner) (ToolCall, error) {
 		return ToolCall{}, err
 	}
 	return call, nil
+}
+
+func outputValues(output *ToolCallOutput) (any, string, int) {
+	if output == nil {
+		return nil, "", 0
+	}
+	return output.FilePath, output.Preview, output.TotalCharacters
 }

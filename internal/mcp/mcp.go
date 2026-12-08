@@ -68,11 +68,15 @@ type Tool struct {
 // user_cancelled_mid_tool_call means the user stopped it while it was running.
 // tool_call_timed_out means it ran longer than its limit.
 type Outcome struct {
-	OK     bool   `json:"ok"`
-	Kind   string `json:"kind"`
-	Result any    `json:"result,omitempty"`
-	Error  string `json:"error,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	OK              bool   `json:"ok"`
+	Kind            string `json:"kind"`
+	Result          any    `json:"result,omitempty"`
+	Error           string `json:"error,omitempty"`
+	Reason          string `json:"reason,omitempty"`
+	Truncated       bool   `json:"truncated,omitempty"`
+	FilePath        string `json:"filePath,omitempty"`
+	Preview         string `json:"preview,omitempty"`
+	TotalCharacters int    `json:"totalCharacters,omitempty"`
 }
 
 // OutputSchema is the JSON Schema for Outcome.
@@ -92,8 +96,12 @@ func OutputSchema() map[string]any {
 			"result": map[string]any{
 				"type":                 "object",
 				"additionalProperties": true,
-				"description":          "JSON object returned by the command. Present only when ok is true.",
+				"description":          "JSON object returned by the command. Present only when ok is true and output has not been moved to a file.",
 			},
+			"truncated":       map[string]any{"type": "boolean", "description": "True when the complete inner result was saved to filePath instead of included inline."},
+			"filePath":        map[string]any{"type": "string", "description": "Absolute path to a local UTF-8 JSON file containing only the complete inner command result, without MCP wrapping. Read this file for the full output."},
+			"preview":         map[string]any{"type": "string", "description": "Prefix of the serialized inner result, up to 500 Unicode characters or the configured limit, whichever is smaller. This sample may be incomplete JSON."},
+			"totalCharacters": map[string]any{"type": "integer", "description": "Unicode character count of the full serialized inner result."},
 			"error": map[string]any{
 				"type":        "string",
 				"description": "Why the command failed, or why the request expired.",
