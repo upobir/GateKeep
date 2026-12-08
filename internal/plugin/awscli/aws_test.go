@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,12 +11,45 @@ import (
 	"time"
 )
 
-func TestOutputLimit(t *testing.T) {
-	var b limitedBuffer
-	text := strings.Repeat("x", 2<<20)
-	n, err := io.Copy(&b, strings.NewReader(text))
-	if err != nil || n != int64(len(text)) || b.buffer.Len() != 1<<20 || !b.overflow {
-		t.Fatalf("copy = %d, %v, length=%d, overflow=%v", n, err, b.buffer.Len(), b.overflow)
+func TestExecuteLargeOutput(t *testing.T) {
+	payload := strings.Repeat("x", 2<<20) + "end"
+	for _, kind := range []string{"text", "json", "stderr"} {
+		t.Run(kind, func(t *testing.T) {
+			output := payload
+			if kind == "json" {
+				raw, err := json.Marshal(map[string]string{"value": payload})
+				if err != nil {
+					t.Fatal(err)
+				}
+				output = string(raw)
+			}
+			path := filepath.Join(t.TempDir(), "output")
+			if err := os.WriteFile(path, []byte(output), 0600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("GATEKEEP_TEST_OUTPUT", path)
+			body := `exec /bin/cat "$GATEKEEP_TEST_OUTPUT"`
+			if kind == "stderr" {
+				body = `/bin/cat "$GATEKEEP_TEST_OUTPUT" >&2; exit 1`
+			}
+			cliPath := fakeAWS(t, body)
+			result, err := (Plugin{}).Execute(context.Background(), `["sts","get-caller-identity"]`, map[string]string{"cliPath": cliPath}, credentials(), nil)
+			if kind == "stderr" {
+				if err == nil || err.Error() != "AWS CLI failed: "+payload {
+					t.Fatal("large stderr was not returned in full")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind == "json" {
+				result = result.(map[string]any)["value"]
+			}
+			if result != payload {
+				t.Fatal("large output was not returned in full")
+			}
+		})
 	}
 }
 

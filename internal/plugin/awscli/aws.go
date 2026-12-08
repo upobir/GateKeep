@@ -53,7 +53,7 @@ func (p Plugin) Execute(ctx context.Context, command string, config, secrets map
 	cmd := exec.CommandContext(ctx, strings.TrimSpace(config["cliPath"]), args...)
 	cmd.Env = environment(os.Environ(), config, secrets)
 	cmd.WaitDelay = time.Second
-	stdout, stderr := &limitedBuffer{}, &limitedBuffer{}
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err = cmd.Run()
 	if ctx.Err() != nil {
@@ -65,9 +65,6 @@ func (p Plugin) Execute(ctx context.Context, command string, config, secrets map
 			message = err.Error()
 		}
 		return nil, fmt.Errorf("AWS CLI failed: %s", message)
-	}
-	if stdout.overflow {
-		return nil, errors.New("AWS CLI output exceeds 1 MiB; narrow the command with filters or --query")
 	}
 	output := strings.TrimSpace(stdout.String())
 	if output == "" {
@@ -177,22 +174,3 @@ func redactValue(value any, secrets map[string]string) any {
 	}
 	return value
 }
-
-// Keep draining output after reaching the limit so the process cannot block.
-type limitedBuffer struct {
-	buffer   bytes.Buffer
-	overflow bool
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	n := len(p)
-	remaining := (1 << 20) - b.buffer.Len()
-	if len(p) > remaining {
-		p = p[:remaining]
-		b.overflow = true
-	}
-	b.buffer.Write(p)
-	return n, nil
-}
-
-func (b *limitedBuffer) String() string { return b.buffer.String() }
