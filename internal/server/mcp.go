@@ -164,6 +164,8 @@ func (s *Server) handleModernMCP(w http.ResponseWriter, r *http.Request, req rpc
 			"supportedVersions": []string{mcp.ModernVersion},
 			"capabilities":      map[string]any{"tools": map[string]any{"listChanged": false}, "resources": map[string]any{}},
 			"instructions":      s.instructions(r.Context()),
+			"ttlMs":             mcp.CacheTTLMs,
+			"cacheScope":        mcp.CacheScopePrivate,
 			"_meta": map[string]any{
 				"io.modelcontextprotocol/serverInfo": map[string]any{
 					"name":    mcp.ServerName,
@@ -328,6 +330,8 @@ func (s *Server) writeToolList(w http.ResponseWriter, r *http.Request, id json.R
 	result := map[string]any{"tools": tools}
 	if modern {
 		result["resultType"] = "complete"
+		result["ttlMs"] = mcp.CacheTTLMs
+		result["cacheScope"] = mcp.CacheScopePrivate
 	}
 	writeRPCResult(w, http.StatusOK, id, result)
 }

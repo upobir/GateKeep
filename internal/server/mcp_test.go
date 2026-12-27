@@ -145,6 +145,7 @@ func TestMCPModernMockTool(t *testing.T) {
 	if len(versions) != 1 || versions[0] != "2026-07-28" {
 		t.Fatalf("versions = %v", versions)
 	}
+	assertModernCacheHints(t, result)
 
 	listResp := mcpPostModern(t, srv, "tools/list", "", map[string]any{
 		"jsonrpc": "2.0",
@@ -152,7 +153,9 @@ func TestMCPModernMockTool(t *testing.T) {
 		"method":  "tools/list",
 		"params":  modernParams("", nil),
 	})
-	findMockTool(t, decodeRPC(t, listResp))
+	listBody := decodeRPC(t, listResp)
+	assertModernCacheHints(t, listBody["result"].(map[string]any))
+	findMockTool(t, listBody)
 
 	decided := decideWhenPending(srv, store, 1, db.ToolCallRejected, db.DecisionReject, "too broad")
 	callResp := mcpPostModern(t, srv, "tools/call", "mock", map[string]any{
@@ -268,10 +271,12 @@ func TestMCPCodexDiscoverWithoutMethodHeader(t *testing.T) {
 		t.Fatalf("discover status = %d body = %s", discover.StatusCode, body)
 	}
 	discovered := decodeRPC(t, discover)
-	versions := discovered["result"].(map[string]any)["supportedVersions"].([]any)
+	discoverResult := discovered["result"].(map[string]any)
+	versions := discoverResult["supportedVersions"].([]any)
 	if len(versions) != 1 || versions[0] != "2026-07-28" {
 		t.Fatalf("versions = %v", versions)
 	}
+	assertModernCacheHints(t, discoverResult)
 
 	listed := mcpPost(t, srv, "", "2026-07-28", map[string]any{
 		"jsonrpc": "2.0",
@@ -284,7 +289,19 @@ func TestMCPCodexDiscoverWithoutMethodHeader(t *testing.T) {
 		listed.Body.Close()
 		t.Fatalf("list status = %d body = %s", listed.StatusCode, body)
 	}
-	findMockTool(t, decodeRPC(t, listed))
+	listedBody := decodeRPC(t, listed)
+	assertModernCacheHints(t, listedBody["result"].(map[string]any))
+	findMockTool(t, listedBody)
+}
+
+func assertModernCacheHints(t *testing.T, result map[string]any) {
+	t.Helper()
+	if result["ttlMs"] != float64(mcp.CacheTTLMs) {
+		t.Fatalf("ttlMs = %v", result["ttlMs"])
+	}
+	if result["cacheScope"] != mcp.CacheScopePrivate {
+		t.Fatalf("cacheScope = %v", result["cacheScope"])
+	}
 }
 
 func TestMCPRejectsUnknownResourceAndOrigin(t *testing.T) {
