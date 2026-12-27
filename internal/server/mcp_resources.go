@@ -19,6 +19,8 @@ func (s *Server) handleMCPResources(w http.ResponseWriter, r *http.Request, req 
 	result := map[string]any{}
 	if modern {
 		result["resultType"] = "complete"
+		result["ttlMs"] = mcp.CacheTTLMs
+		result["cacheScope"] = mcp.CacheScopePrivate
 	}
 	if req.Method == "resources/templates/list" {
 		result["resourceTemplates"] = []any{}

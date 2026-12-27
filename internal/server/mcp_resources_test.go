@@ -76,11 +76,18 @@ func TestMCPResourceText(t *testing.T) {
 				method = "server/discover"
 				params = map[string]any{}
 			}
-			caps := rpc(method, params)["result"].(map[string]any)["capabilities"].(map[string]any)
+			handshake := rpc(method, params)["result"].(map[string]any)
+			caps := handshake["capabilities"].(map[string]any)
 			if _, ok := caps["resources"]; !ok {
 				t.Fatal("missing resources capability")
 			}
+			if version == "2026-07-28" {
+				assertModernCacheHints(t, handshake)
+			}
 			listed := rpc("resources/list", map[string]any{})
+			if version == "2026-07-28" {
+				assertModernCacheHints(t, listed["result"].(map[string]any))
+			}
 			data := string(mustJSON(listed))
 			if strings.Contains(data, "private-host") || strings.Contains(data, "private-secret") || strings.Contains(data, "read replica") {
 				t.Fatalf("list exposed connection data: %s", data)
@@ -98,6 +105,9 @@ func TestMCPResourceText(t *testing.T) {
 			if content["text"] != text || content["mimeType"] != "text/plain" {
 				t.Fatalf("content = %v", content)
 			}
+			if version == "2026-07-28" {
+				assertModernCacheHints(t, read["result"].(map[string]any))
+			}
 
 			for _, uri := range []string{"http://example.com", "gatekeep://resources/01/context", resourceTextURI(99999), resourceTextURI(emptyIDs[0]), resourceTextURI(emptyIDs[1])} {
 				got := rpc("resources/read", map[string]any{"uri": uri})
@@ -111,7 +121,10 @@ func TestMCPResourceText(t *testing.T) {
 					t.Fatalf("invalid params = %v", got)
 				}
 			}
-			rpc("resources/templates/list", map[string]any{})
+			templates := rpc("resources/templates/list", map[string]any{})
+			if version == "2026-07-28" {
+				assertModernCacheHints(t, templates["result"].(map[string]any))
+			}
 		})
 	}
 	// A connection edit retains text and its stable URI.

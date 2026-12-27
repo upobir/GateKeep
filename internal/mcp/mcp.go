@@ -21,6 +21,15 @@ const (
 
 	ServerName = "GateKeep"
 
+	// CacheTTLMs is the modern-protocol freshness hint, in milliseconds.
+	// Zero means the result is immediately stale, so a newly saved resource
+	// shows up on the next list. GateKeep does not advertise listChanged.
+	CacheTTLMs = 0
+	// CacheScopePrivate keeps cacheable results inside one authorization
+	// context. Discover instructions, tool resource names, and resource text
+	// are user-specific.
+	CacheScopePrivate = "private"
+
 	CodeParseError         = -32700
 	CodeInvalidRequest     = -32600
 	CodeMethodNotFound     = -32601
