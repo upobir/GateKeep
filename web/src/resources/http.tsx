@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './text.ts'
+import { indentJSON, objectFields } from './json.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
 
 // Auth values match readTarget in internal/plugin/httpapi.
@@ -14,6 +14,8 @@ const authModes = [
 function authLabel(value: string | undefined) {
   return authModes.find((mode) => mode.value === (value || 'none'))?.label ?? value ?? 'None'
 }
+
+const requestFields = ['method', 'path', 'params', 'headers', 'body']
 
 type Request = {
   method?: unknown
@@ -36,15 +38,12 @@ function stringMap(value: unknown): [string, string][] {
 // requestText shows the command as an HTTP message with params and form
 // fields one per line, decoded. The resource's credentials are never shown.
 function requestText(command: string, config: Record<string, string>) {
-  let call: Request
-  try {
-    call = JSON.parse(command) as Request
-  } catch {
+  const fields = objectFields(command)
+  // GateKeep refuses repeated or unknown fields, so show those as written.
+  if (!fields || new Set(fields.map(([name]) => name)).size !== fields.length || fields.some(([name]) => !requestFields.includes(name))) {
     return command
   }
-  if (!call || typeof call !== 'object' || Array.isArray(call)) {
-    return command
-  }
+  const call = JSON.parse(command) as Request
   const sections: string[] = []
 
   const top = [`${String(call.method ?? '').toUpperCase()} ${String(call.path ?? '')}`]
@@ -70,12 +69,13 @@ function requestText(command: string, config: Record<string, string>) {
   sections.push(headerLines.join('\n'))
 
   if (hasBody) {
-    sections.push(bodyText(call.body, contentType ?? ''))
+    const rawBody = fields.find(([name]) => name === 'body')?.[1] ?? ''
+    sections.push(bodyText(call.body, rawBody, contentType ?? ''))
   }
   return sections.join('\n\n')
 }
 
-function bodyText(body: unknown, contentType: string) {
+function bodyText(body: unknown, rawBody: string, contentType: string) {
   const mediaType = contentType.split(';')[0].trim().toLowerCase()
   if (mediaType === 'application/x-www-form-urlencoded') {
     return stringMap(body)
@@ -85,7 +85,7 @@ function bodyText(body: unknown, contentType: string) {
   if (typeof body === 'string') {
     return body
   }
-  return JSON.stringify(body, null, 2)
+  return indentJSON(rawBody)
 }
 
 export const httpPlugin = {

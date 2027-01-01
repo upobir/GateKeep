@@ -1,8 +1,9 @@
 package mongodb
 
 import (
-	"encoding/json"
 	"errors"
+
+	"gatekeep/internal/util"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -20,8 +21,8 @@ func extJSON(value any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out any
-	if err := json.Unmarshal(text, &out); err != nil {
+	out, err := util.DecodeJSON(text)
+	if err != nil {
 		return nil, err
 	}
 	if !array {

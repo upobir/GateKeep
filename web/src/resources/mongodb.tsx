@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './text.ts'
+import { indentJSON } from './json.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
 
 export const mongodbPlugin = {

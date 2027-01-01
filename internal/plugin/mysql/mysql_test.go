@@ -21,7 +21,7 @@ func TestCell(t *testing.T) {
 	if got := cell([]byte{0, 1}, "BIT"); got != uint64(1) {
 		t.Fatalf("bit = %#v", got)
 	}
-	if got := cell([]byte(`{"n":1}`), "JSON"); got.(map[string]any)["n"] != float64(1) {
+	if got := cell([]byte(`{"n":1234567890123456789}`), "JSON"); got.(map[string]any)["n"] != json.Number("1234567890123456789") {
 		t.Fatalf("json = %#v", got)
 	}
 	if got := cell(nil, "VARCHAR"); got != nil {

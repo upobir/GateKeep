@@ -1,5 +1,5 @@
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './text.ts'
+import { indentJSON } from './json.ts'
 
 export const awsCliPlugin = {
   type: 'aws',
