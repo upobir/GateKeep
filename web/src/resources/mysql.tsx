@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { formatSQL, indentJSON } from './text.ts'
+import { indentJSON } from './json.ts'
+import { formatSQL } from './text.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
 
 export const mysqlPlugin = {

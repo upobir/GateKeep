@@ -33,6 +33,9 @@ var reservedHeaders = map[string]bool{
 }
 
 func parseCommand(text string) (request, error) {
+	if err := checkFields(text); err != nil {
+		return request{}, err
+	}
 	dec := json.NewDecoder(strings.NewReader(text))
 	dec.DisallowUnknownFields()
 	var call request
@@ -59,6 +62,35 @@ func parseCommand(text string) (request, error) {
 		call.Body = nil
 	}
 	return call, nil
+}
+
+func checkFields(text string) error {
+	dec := json.NewDecoder(strings.NewReader(text))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return errors.New("command must be a JSON object with method, path, params, headers and body")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return fmt.Errorf("command is not valid JSON: %w", err)
+		}
+		name, _ := token.(string)
+		switch name {
+		case "method", "path", "params", "headers", "body":
+		default:
+			return fmt.Errorf("unknown field %q; use lowercase method, path, params, headers and body", name)
+		}
+		if seen[name] {
+			return fmt.Errorf("field %q is given more than once", name)
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return fmt.Errorf("command is not valid JSON: %w", err)
+		}
+	}
+	return nil
 }
 
 // build turns the command into a request for this target. The URL is put
@@ -97,6 +129,9 @@ func (t target) build(ctx context.Context, call request) (*http.Request, error) 
 		}
 		if strings.ContainsAny(value, "\r\n") {
 			return nil, fmt.Errorf("header %s must not contain line breaks", key)
+		}
+		if _, ok := header[key]; ok {
+			return nil, fmt.Errorf("header %s is given more than once", key)
 		}
 		header.Set(key, value)
 	}

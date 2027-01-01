@@ -3,10 +3,11 @@ package postgres
 import (
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"gatekeep/internal/util"
 )
 
 func readQuery(rows *sql.Rows) (any, error) {
@@ -84,14 +85,12 @@ func cell(value any, databaseType string) any {
 		}
 	case "JSON", "JSONB":
 		if raw, ok := value.([]byte); ok {
-			var decoded any
-			if json.Unmarshal(raw, &decoded) == nil {
+			if decoded, err := util.DecodeJSON(raw); err == nil {
 				return decoded
 			}
 		}
 		if text, ok := value.(string); ok {
-			var decoded any
-			if json.Unmarshal([]byte(text), &decoded) == nil {
+			if decoded, err := util.DecodeJSON([]byte(text)); err == nil {
 				return decoded
 			}
 		}
