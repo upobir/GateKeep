@@ -73,12 +73,12 @@ func TestExtJSON(t *testing.T) {
 	if string(raw) != `{"_id":{"$oid":"507f1f77bcf86cd799439011"},"at":{"$date":"2026-11-20T01:02:03Z"},"n":7}` {
 		t.Fatalf("json = %s", raw)
 	}
-	got, err = extJSON(bson.A{"Ada", int32(2)})
+	got, err = extJSON(bson.A{"Ada", int32(2), int64(1234567890123456789)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw, _ = json.Marshal(got)
-	if string(raw) != `["Ada",2]` {
+	if string(raw) != `["Ada",2,1234567890123456789]` {
 		t.Fatalf("array = %s", raw)
 	}
 	reply, _ := bson.Marshal(bson.D{

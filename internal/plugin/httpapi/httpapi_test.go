@@ -23,6 +23,8 @@ func TestParseCommand(t *testing.T) {
 		`{"method":"GET","path":"/a?b=1"}`, `{"method":"GET","path":"/a#x"}`,
 		`{"method":"TRACE","path":"/"}`, `{"method":"GET","path":"/","query":{}}`,
 		`{"method":"GET","path":"/"} {}`, `{"method":"GET","path":"/","params":{"a":1}}`,
+		`{"method":"GET","path":"/","METHOD":"DELETE"}`, `{"Method":"GET","path":"/"}`,
+		`{"method":"GET","path":"/","path":"/other"}`, `{"method":"GET","path":"/","body":1,"Body":2}`,
 	}
 	for _, text := range bad {
 		if _, err := parseCommand(text); err == nil {
@@ -72,6 +74,7 @@ func TestBuildHeadersAndBody(t *testing.T) {
 		`{"method":"GET","path":"/","headers":{"authorization":"x"}}`,
 		`{"method":"GET","path":"/","headers":{"Host":"evil.com"}}`,
 		`{"method":"GET","path":"/","headers":{"X-A":"a\r\nX-B: b"}}`,
+		`{"method":"GET","path":"/","headers":{"X-A":"1","x-a":"2"}}`,
 		`{"method":"POST","path":"/","body":{"a":1}}`,
 		`{"method":"POST","path":"/","headers":{"Content-Type":"application/x-www-form-urlencoded"},"body":{"a":1}}`,
 		`{"method":"POST","path":"/","headers":{"Content-Type":"application/xml"},"body":{"a":"1"}}`,
