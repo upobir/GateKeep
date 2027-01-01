@@ -1,80 +1,85 @@
 # GateKeep
 
-GateKeep gives AI coding agents access to your production databases, with a human in the loop. It runs as an MCP server. Every command an agent wants to run waits until you approve it in GateKeep's local web UI.
+**Let AI coding agents work with your production data, with your approval on every command.**
 
-## Supported
+GateKeep is a local MCP server for macOS that sits between your AI agent and your databases, APIs, and cloud accounts. When an agent wants to run a command, GateKeep holds it and shows you exactly what will run and why. Nothing executes until you approve it. If you reject a command, your reason goes back to the agent so it can try a better one.
 
-**Platforms**
-- macOS 12+ on Apple Silicon or Intel
-- Linux and Windows are not supported yet
+![An agent requests customer contact and card details, the user rejects the query in GateKeep, and the agent retries with names and totals only](docs/demo.gif)
 
-**Resources**
-- MySQL
-- PostgreSQL
-- ClickHouse
-- MongoDB
-- Redis
-- AWS (CLI; installed separately)
+<sub>*Not real data</sub>
 
-## Install
+## Supported platforms and resources
 
-1. Download the DMG for your Mac from the [Releases](../../releases) page:
-   - Apple Silicon (M1 or newer): `GateKeep-<version>-macos-arm64.dmg`
-   - Intel: `GateKeep-<version>-macos-amd64.dmg`
+GateKeep runs on **macOS 12 or later**, on both Apple Silicon and Intel Macs. Linux and Windows are not yet supported.
+
+| Category | Resources |
+|---|---|
+| SQL databases | PostgreSQL, MySQL, ClickHouse |
+| NoSQL databases | MongoDB, Redis |
+| APIs and cloud | HTTP APIs, AWS (requires the [AWS CLI](https://aws.amazon.com/cli/)) |
+
+## Installation
+
+1. Download the latest DMG for your Mac from the [Releases](../../releases) page:
+
+   | Mac | File |
+   |---|---|
+   | Apple Silicon (M1 or newer) | `GateKeep-<version>-macos-arm64.dmg` |
+   | Intel | `GateKeep-<version>-macos-amd64.dmg` |
+
 2. Open the DMG and drag **GateKeep** into **Applications**.
-3. Launch it. The app is not signed by Apple, so macOS will block it the first time. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. Launch GateKeep. Because the app is not notarized by Apple, macOS blocks it the first time. To allow it, open **System Settings → Privacy & Security** and click **Open Anyway**, or remove the quarantine flag from a terminal:
 
-   Or, in a terminal:
    ```bash
    xattr -dr com.apple.quarantine /Applications/GateKeep.app
    ```
 
-GateKeep lives in the menu bar. Click its icon to open the web UI at <http://127.0.0.1:8765>.
+Once running, GateKeep stays in your menu bar. Click its icon to open the web UI at <http://127.0.0.1:8765>, where you manage resources and review commands.
 
-To check the installed version, open GateKeep's system tray menu or look beneath **GateKeep** in the web UI sidebar.
+### Updates
 
-On startup, release builds check GitHub for a newer release in the background. When one is available, the tray menu shows **Get v…**; click it to open that release's download page. Development builds skip this check.
+GateKeep checks GitHub for new releases at startup. When an update is available, **Get v…** appears in the menu bar menu and takes you to the download page. Your current version is listed in the same menu and in the web UI sidebar. Development builds do not check for updates.
 
-### Verify the download (optional)
+### Verifying a download
 
-Releases are built by GitHub Actions from this repo. To confirm a DMG came from that build:
+Every release is built by GitHub Actions directly from this repository. You can use the [GitHub CLI](https://cli.github.com/) to confirm that your DMG is an authentic, unmodified build:
 
 ```bash
-gh attestation verify GateKeep-<version>-macos-arm64.dmg --repo <owner>/gatekeep
+gh attestation verify GateKeep-<version>-macos-arm64.dmg --repo upobir/GateKeep
 ```
 
-## Connect an agent
+## Connecting an agent
 
-Point any MCP client at `http://127.0.0.1:8765/mcp`. For Claude Code:
+GateKeep works with any MCP client that supports HTTP servers. Use this endpoint:
+
+```
+http://127.0.0.1:8765/mcp
+```
+
+For Claude Code, register it with a single command:
 
 ```bash
 claude mcp add --transport http gatekeep http://127.0.0.1:8765/mcp
 ```
 
-Then add your databases under **Resources** in the web UI.
+Next, open **Resources** in the web UI and add the databases and services your agent should be able to reach.
 
-Each resource has an editable extra text field, exposed to LLMs and harnesses as an MCP resource.
+You can attach notes to each resource, such as a description of its schema, naming conventions, or operations to avoid. GateKeep publishes these notes as MCP resources, giving agents the context to write better commands from the start.
 
-For AWS resources, install AWS CLI separately.
+## Handling large results
 
-## Large results
+Large results can quickly fill an agent's context window. When a result exceeds 20,000 characters, GateKeep saves it to a temporary JSON file and sends the agent a short preview with the file path. The agent can then read the full result if it needs to.
 
-Results over 20,000 characters are saved to a temporary JSON file. Your agent
-receives a short preview and the file path so it can read the full result.
+Nothing is hidden from you: the complete result stays available in GateKeep, marked with a **Truncated** badge and the file path. If you review a result before sending it, you also see exactly what the agent will receive.
 
-You can still see the full result in GateKeep. Truncated results show a
-**Truncated** badge and the file path; reviewing results before sending also
-shows what your agent will receive.
+To adjust the threshold, change **Settings → MCP output limit (characters)**. A value of `0` removes the limit.
 
-Change the limit in **Settings → MCP output limit (characters)**, or set it to
-`0` for unlimited output.
+## Building from source
 
-## Build from source
+You will need Go, Node.js 22.12 or later, and the Xcode Command Line Tools.
 
-Requires Go, Node 22.12+, and Xcode Command Line Tools.
-
-```bash
-make install         # build and install to ~/Applications
-make dmg             # DMG for this Mac
-make release RELEASE_VERSION=v0.2.1  # DMGs from that exact tag; requires a clean checkout
-```
+| Command | Description |
+|---|---|
+| `make install` | Build GateKeep and install it to `~/Applications` |
+| `make dmg` | Build a DMG for the current Mac's architecture |
+| `make release RELEASE_VERSION=v0.2.1` | Build DMGs for both architectures from that exact tag (requires a clean checkout) |
