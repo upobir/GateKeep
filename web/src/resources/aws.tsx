@@ -1,5 +1,5 @@
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './json.ts'
+import { jsonResult, plainText, rawJSON } from './views.tsx'
 
 export const awsCliPlugin = {
   type: 'aws',
@@ -36,23 +36,8 @@ export const awsCliPlugin = {
       <p>Full path to the AWS CLI executable. Find it with <code>command -v aws</code> in Terminal. Local AWS profiles are not used.</p>
     </>
   },
-  commandText(command: string) {
-    try {
-      const args: unknown = JSON.parse(command)
-      if (Array.isArray(args) && args.length >= 2 && args.every((arg) => typeof arg === 'string')) {
-        const lines: string[][] = [['aws']]
-        for (const arg of args) {
-          if (arg.startsWith('--')) {
-            lines.push([])
-          }
-          lines[lines.length - 1].push(quoteArgument(arg))
-        }
-        return lines.map((line, index) => (index === 0 ? '' : '  ') + line.join(' ')).join(' \\\n')
-      }
-    } catch { /* Show malformed commands verbatim for review. */ }
-    return command
-  },
-  resultText: indentJSON,
+  commandViews: [{ id: 'command', label: 'Command line', render: commandLine }, rawJSON],
+  resultViews: [plainText, jsonResult],
 }
 
 function quoteArgument(arg: string): string {
@@ -63,4 +48,22 @@ function quoteArgument(arg: string): string {
     return '"' + arg.replace(/["\\$`]/g, '\\$&') + '"'
   }
   return "'" + arg + "'"
+}
+
+// commandLine returns null unless the command is an array of strings.
+function commandLine(command: string) {
+  try {
+    const args: unknown = JSON.parse(command)
+    if (Array.isArray(args) && args.length >= 2 && args.every((arg) => typeof arg === 'string')) {
+      const lines: string[][] = [['aws']]
+      for (const arg of args) {
+        if (arg.startsWith('--')) {
+          lines.push([])
+        }
+        lines[lines.length - 1].push(quoteArgument(arg))
+      }
+      return lines.map((line, index) => (index === 0 ? '' : '  ') + line.join(' ')).join(' \\\n')
+    }
+  } catch { /* Raw shows malformed commands. */ }
+  return null
 }

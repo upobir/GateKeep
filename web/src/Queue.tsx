@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { errorMessage } from './auth.ts'
-import { commandText, resourceLabel, resultText } from './resources/registry.ts'
+import { commandViews, resourceLabel, resultViews } from './resources/registry.ts'
+import { ViewBox } from './ViewBox.tsx'
 
 export type Approval = {
   id: number
@@ -266,8 +267,22 @@ function ApprovalCard({
           <span>Why this command was sent</span>
           <strong>{call.reason}</strong>
         </div>
-        <pre className="command">{commandText(call.resourceType ?? '', call.command, call.resourceConfig)}</pre>
-        {result ? <pre className="result-box">{result}</pre> : null}
+        <ViewBox
+          label="Command"
+          className="command"
+          text={call.command}
+          config={call.resourceConfig}
+          views={commandViews(call.resourceType ?? '')}
+        />
+        {result ? (
+          <ViewBox
+            label="Result"
+            className="result-box"
+            text={result}
+            views={resultViews(call.resourceType ?? '')}
+            rememberAs={`result:${call.resourceType ?? ''}`}
+          />
+        ) : null}
         {result && call.truncated && call.resultFilePath ? (
           <div className="result-delivery">
             <p>{reviewing
@@ -391,7 +406,7 @@ function outcomeBadge(call: Approval) {
 
 function successResult(call: Approval) {
   if (call.executionStatus === 'ok' && call.result) {
-    return resultText(call.resourceType ?? '', call.result)
+    return call.result
   }
   return ''
 }

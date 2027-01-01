@@ -1,27 +1,18 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './json.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
+import { jsonResult, plainText, rawJSON } from './views.tsx'
 
+// argvLine returns null unless the command is an array of strings.
 function argvLine(command: string) {
   try {
     const args = JSON.parse(command) as unknown
-    if (!Array.isArray(args)) {
-      return command
+    if (!Array.isArray(args) || args.length === 0 || !args.every((arg) => typeof arg === 'string')) {
+      return null
     }
-    return args
-      .map((arg) => {
-        if (typeof arg !== 'string') {
-          return JSON.stringify(arg)
-        }
-        if (arg === '' || /\s/.test(arg) || /["\\]/.test(arg)) {
-          return JSON.stringify(arg)
-        }
-        return arg
-      })
-      .join(' ')
+    return args.map((arg) => (arg === '' || /[\s"\\]/.test(arg) ? JSON.stringify(arg) : arg)).join(' ')
   } catch {
-    return command
+    return null
   }
 }
 
@@ -96,12 +87,8 @@ export const redisPlugin = {
       </>
     )
   },
-  commandText(command: string) {
-    return argvLine(command)
-  },
-  resultText(result: string) {
-    return indentJSON(result)
-  },
+  commandViews: [{ id: 'command', label: 'Command line', render: argvLine }, rawJSON],
+  resultViews: [plainText, jsonResult],
 }
 
 function Field({ label, value, masked }: { label: string; value: string; masked?: boolean }) {

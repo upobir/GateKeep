@@ -1,4 +1,5 @@
 import type { ResourceDetails, ResourceValues } from './registry.ts'
+import { jsonResult, rawText } from './views.tsx'
 
 export const mockPlugin = {
   type: 'mock',
@@ -34,12 +35,8 @@ export const mockPlugin = {
       </>
     )
   },
-  commandText(command: string) {
-    return command
-  },
-  resultText(result: string) {
-    return result
-  },
+  commandViews: [rawText],
+  resultViews: [jsonResult],
 }
 
 function Field({ label, value, masked }: { label: string; value: string; masked?: boolean }) {

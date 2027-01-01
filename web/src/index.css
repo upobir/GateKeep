@@ -599,6 +599,67 @@ textarea {
   border-color: var(--wait);
 }
 
+.view-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.view-tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.view-tabs button {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.view-tabs button[aria-pressed='true'] {
+  border-color: var(--line);
+  background: var(--current);
+  color: inherit;
+}
+
+.result-table {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.result-table th,
+.result-table td {
+  max-width: 24rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  overflow-wrap: break-word;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.result-table th {
+  background: var(--panel);
+}
+
+.result-table .null {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.table-note {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.4rem 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .result-box,
 .notice-box {
   margin: 0;
@@ -746,7 +807,7 @@ button.danger {
 }
 
 .call-body.running .why,
-.call-body.running .command {
+.call-body.running .view-box {
   opacity: 0.45;
 }
 

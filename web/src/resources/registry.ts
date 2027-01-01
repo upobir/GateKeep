@@ -7,6 +7,7 @@ import { mongodbPlugin } from './mongodb.tsx'
 import { mysqlPlugin } from './mysql.tsx'
 import { postgresPlugin } from './postgres.tsx'
 import { redisPlugin } from './redis.tsx'
+import { jsonResult, rawJSON, type View } from './views.tsx'
 
 export type ResourceValues = {
   config: Record<string, string>
@@ -22,22 +23,22 @@ export type ResourceDetails = {
 }
 
 // A resource type adds its view and form here, and a matching backend plugin.
-// commandText and resultText are only for the approval screen.
+// The views are only for the approval screen. The first one is the default.
 export type ResourcePlugin = {
   type: string
   label: string
   View: (props: ResourceDetails) => ReactNode
   Form: (props: ResourceValues) => ReactNode
-  commandText: (command: string, config: Record<string, string>) => string
-  resultText: (result: string) => string
+  commandViews: View[]
+  resultViews: View[]
 }
 
-export function commandText(type: string, command: string, config: Record<string, string> = {}) {
-  return pluginFor(type)?.commandText(command, config) ?? command
+export function commandViews(type: string) {
+  return pluginFor(type)?.commandViews ?? [rawJSON]
 }
 
-export function resultText(type: string, result: string) {
-  return pluginFor(type)?.resultText(result) ?? result
+export function resultViews(type: string) {
+  return pluginFor(type)?.resultViews ?? [jsonResult]
 }
 
 export const resourcePlugins: ResourcePlugin[] = [mysqlPlugin, postgresPlugin, clickhousePlugin, mongodbPlugin, redisPlugin, httpPlugin, awsCliPlugin, mockPlugin]
