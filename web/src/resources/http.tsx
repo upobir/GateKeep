@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON, objectFields } from './json.ts'
+import { requestText, responseText } from './httpText.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
+import { jsonResult, rawJSON } from './views.tsx'
 
 // Auth values match readTarget in internal/plugin/httpapi.
 const authModes = [
@@ -13,79 +14,6 @@ const authModes = [
 
 function authLabel(value: string | undefined) {
   return authModes.find((mode) => mode.value === (value || 'none'))?.label ?? value ?? 'None'
-}
-
-const requestFields = ['method', 'path', 'params', 'headers', 'body']
-
-type Request = {
-  method?: unknown
-  path?: unknown
-  params?: unknown
-  headers?: unknown
-  body?: unknown
-}
-
-function stringMap(value: unknown): [string, string][] {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return []
-  }
-  return Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-    key,
-    typeof item === 'string' ? item : JSON.stringify(item),
-  ])
-}
-
-// requestText shows the command as an HTTP message with params and form
-// fields one per line, decoded. The resource's credentials are never shown.
-function requestText(command: string, config: Record<string, string>) {
-  const fields = objectFields(command)
-  // GateKeep refuses repeated or unknown fields, so show those as written.
-  if (!fields || new Set(fields.map(([name]) => name)).size !== fields.length || fields.some(([name]) => !requestFields.includes(name))) {
-    return command
-  }
-  const call = JSON.parse(command) as Request
-  const sections: string[] = []
-
-  const top = [`${String(call.method ?? '').toUpperCase()} ${String(call.path ?? '')}`]
-  for (const [key, value] of stringMap(call.params)) {
-    top.push(`${key}=${value}`)
-  }
-  sections.push(top.join('\n'))
-
-  const headers = stringMap(call.headers)
-  const headerLines = [`Host: ${config.host || '(resource host)'}`]
-  const authHeader = config.auth === 'api-key' ? config.apiKeyHeader : config.auth === 'bearer' || config.auth === 'basic' ? 'Authorization' : ''
-  if (authHeader) {
-    headerLines.push(`${authHeader}: <resource auth>`)
-  }
-  const hasBody = call.body !== undefined && call.body !== null
-  const contentType = headers.find(([key]) => key.toLowerCase() === 'content-type')?.[1]
-  for (const [key, value] of headers) {
-    headerLines.push(`${key}: ${value}`)
-  }
-  if (hasBody && !contentType) {
-    headerLines.push('Content-Type: text/plain')
-  }
-  sections.push(headerLines.join('\n'))
-
-  if (hasBody) {
-    const rawBody = fields.find(([name]) => name === 'body')?.[1] ?? ''
-    sections.push(bodyText(call.body, rawBody, contentType ?? ''))
-  }
-  return sections.join('\n\n')
-}
-
-function bodyText(body: unknown, rawBody: string, contentType: string) {
-  const mediaType = contentType.split(';')[0].trim().toLowerCase()
-  if (mediaType === 'application/x-www-form-urlencoded') {
-    return stringMap(body)
-      .map(([key, value]) => `${key}=${value}`)
-      .join('\n')
-  }
-  if (typeof body === 'string') {
-    return body
-  }
-  return indentJSON(rawBody)
 }
 
 export const httpPlugin = {
@@ -208,12 +136,8 @@ export const httpPlugin = {
       </>
     )
   },
-  commandText(command: string, config: Record<string, string>) {
-    return requestText(command, config)
-  },
-  resultText(result: string) {
-    return indentJSON(result)
-  },
+  commandViews: [{ id: 'http', label: 'HTTP message', render: requestText }, rawJSON],
+  resultViews: [{ id: 'http', label: 'HTTP message', render: responseText }, jsonResult],
 }
 
 function Field({ label, value, masked }: { label: string; value: string; masked?: boolean }) {

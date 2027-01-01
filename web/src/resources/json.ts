@@ -56,6 +56,15 @@ export function indentJSON(text: string) {
   return out.join('')
 }
 
+// compactJSON puts valid JSON on one line, with readable strings.
+export function compactJSON(text: string) {
+  let out = ''
+  for (const { text: token } of tokens(text)) {
+    out += token[0] === '"' ? JSON.stringify(JSON.parse(token)) : token
+  }
+  return out
+}
+
 // objectFields lists an object's own fields in order, with each value as
 // written. Repeated names are kept. It returns null for anything else.
 export function objectFields(text: string): [string, string][] | null {
@@ -87,4 +96,36 @@ export function objectFields(text: string): [string, string][] | null {
     }
   }
   return fields
+}
+
+// arrayItems lists an array's own items as written, or null for anything else.
+export function arrayItems(text: string): string[] | null {
+  try {
+    if (!Array.isArray(JSON.parse(text))) {
+      return null
+    }
+  } catch {
+    return null
+  }
+  const items: string[] = []
+  let depth = 0
+  let start = 0
+  for (const token of tokens(text)) {
+    if (depth === 1 && (token.text === ',' || token.text === ']')) {
+      const item = text.slice(start, token.start).trim()
+      if (item) {
+        items.push(item)
+      }
+      start = token.end
+    }
+    if (token.text === '{' || token.text === '[') {
+      depth++
+      if (depth === 1) {
+        start = token.end
+      }
+    } else if (token.text === '}' || token.text === ']') {
+      depth--
+    }
+  }
+  return items
 }

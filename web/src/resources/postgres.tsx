@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './json.ts'
-import { formatSQL } from './text.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
+import { sqlCommandViews, sqlResultViews } from './views.tsx'
 
 export const postgresPlugin = {
   type: 'postgres',
@@ -68,12 +67,8 @@ export const postgresPlugin = {
       </>
     )
   },
-  commandText(command: string) {
-    return formatSQL(command, 'postgresql')
-  },
-  resultText(result: string) {
-    return indentJSON(result)
-  },
+  commandViews: sqlCommandViews('postgresql'),
+  resultViews: sqlResultViews,
 }
 
 function Field({ label, value, masked }: { label: string; value: string; masked?: boolean }) {

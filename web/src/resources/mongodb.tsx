@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './json.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
+import { jsonResult, rawJSON } from './views.tsx'
 
 export const mongodbPlugin = {
   type: 'mongodb',
@@ -81,12 +81,8 @@ export const mongodbPlugin = {
       </>
     )
   },
-  commandText(command: string) {
-    return indentJSON(command)
-  },
-  resultText(result: string) {
-    return indentJSON(result)
-  },
+  commandViews: [rawJSON],
+  resultViews: [jsonResult],
 }
 
 function Field({ label, value, masked }: { label: string; value: string; masked?: boolean }) {

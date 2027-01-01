@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
-import { indentJSON } from './json.ts'
-import { formatSQL } from './text.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
+import { sqlCommandViews, sqlResultViews } from './views.tsx'
 
 export const clickhousePlugin = {
   type: 'clickhouse',
@@ -68,12 +67,8 @@ export const clickhousePlugin = {
       </>
     )
   },
-  commandText(command: string) {
-    return formatSQL(command, 'clickhouse')
-  },
-  resultText(result: string) {
-    return indentJSON(result)
-  },
+  commandViews: sqlCommandViews('clickhouse'),
+  resultViews: sqlResultViews,
 }
 
 function Field({ label, value, masked }: { label: string; value: string; masked?: boolean }) {
