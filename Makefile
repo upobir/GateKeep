@@ -1,8 +1,12 @@
 .PHONY: build app frontend run install uninstall dmg package release clean
 
+# The app embeds the built frontend, so steps must run in order even under make -j.
+.NOTPARALLEL:
+
 # Local builds always carry a development label, even when HEAD is tagged.
+# BUILD_MODE=source builds a release from its source archive, without Git (Homebrew).
 BUILD_MODE ?= dev
-ifeq ($(BUILD_MODE),release)
+ifneq ($(filter release source,$(BUILD_MODE)),)
 override VERSION := $(RELEASE_VERSION)
 PLIST_VERSION = $(patsubst v%,%,$(VERSION))
 else
@@ -43,7 +47,8 @@ app:
 	plutil -replace CFBundleShortVersionString -string $(PLIST_VERSION) $(APP)/Contents/Info.plist
 	plutil -replace CFBundleVersion -string $(PLIST_VERSION) $(APP)/Contents/Info.plist
 	codesign --force --sign - $(APP)
-	$(LSREGISTER) -f $(APP)
+	@# A source build is moved after it is built, so macOS registers it when it is first opened.
+	$(if $(filter source,$(BUILD_MODE)),,$(LSREGISTER) -f $(APP))
 
 # DMG for one arch; assumes the frontend is already built.
 package: app
@@ -70,7 +75,7 @@ release:
 frontend:
 	@set -e; \
 	if [ -z "$$CI" ] && [ -s "$(HOME)/.nvm/nvm.sh" ]; then . "$(HOME)/.nvm/nvm.sh"; nvm use; fi; \
-	npm --prefix web ci; \
+	npm --prefix web ci --ignore-scripts; \
 	npm --prefix web run build
 
 run: build

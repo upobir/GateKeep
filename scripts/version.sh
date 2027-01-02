@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+check_format() {
+  if [[ ! "$1" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo 'Release version must be an exact vMAJOR.MINOR.PATCH tag (no leading zeroes).' >&2
+    exit 1
+  fi
+}
+
 case "${1:-dev}" in
   dev)
     commit=$(git rev-parse --short=12 HEAD 2>/dev/null || true)
@@ -13,10 +20,7 @@ case "${1:-dev}" in
     ;;
   release)
     version=${2:-}
-    if [[ ! "$version" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-      echo 'Release version must be an exact vMAJOR.MINOR.PATCH tag (no leading zeroes).' >&2
-      exit 1
-    fi
+    check_format "$version"
     head=$(git rev-parse HEAD)
     tagged=$(git rev-parse --verify "refs/tags/$version^{commit}")
     if [[ "$head" != "$tagged" ]]; then
@@ -29,5 +33,11 @@ case "${1:-dev}" in
     fi
     printf '%s\n' "$version"
     ;;
-  *) echo 'Usage: version.sh dev | release vMAJOR.MINOR.PATCH' >&2; exit 1 ;;
+  source)
+    # A release source archive has no Git metadata to check against.
+    version=${2:-}
+    check_format "$version"
+    printf '%s\n' "$version"
+    ;;
+  *) echo 'Usage: version.sh dev | source vMAJOR.MINOR.PATCH | release vMAJOR.MINOR.PATCH' >&2; exit 1 ;;
 esac
