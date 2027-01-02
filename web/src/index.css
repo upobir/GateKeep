@@ -351,6 +351,13 @@ select option {
   background: color-mix(in srgb, var(--accent) 6%, var(--panel));
 }
 
+.resource-flag {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--down);
+  font-size: 0.85rem;
+}
+
 .resource-view {
   display: flex;
   flex-direction: column;
@@ -376,6 +383,62 @@ select option {
 
 .detail-field dd {
   margin: 0.15rem 0 0;
+}
+
+.secret-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.secret-input {
+  position: relative;
+}
+
+.secret-input input {
+  padding-right: 2.6rem;
+}
+
+.secret-input .eye-button {
+  position: absolute;
+  top: 0;
+  right: 0.25rem;
+  bottom: 0;
+  margin: auto 0;
+}
+
+.eye-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.eye-button:hover:not(:disabled) {
+  color: inherit;
+}
+
+.eye-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.eye-button svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .secret-mask {

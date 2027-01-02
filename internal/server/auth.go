@@ -102,7 +102,10 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	err := s.vault.ChangePassword(r.Context(), body.Current, body.Password, body.Confirm)
 	s.secretsMu.Unlock()
 	if err != nil {
+		var changed *vault.ChangedError
 		switch {
+		case errors.As(err, &changed):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		case errors.Is(err, vault.ErrPasswordShort), errors.Is(err, vault.ErrPasswordMatch), errors.Is(err, vault.ErrNotSetup):
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		case errors.Is(err, vault.ErrWrongPassword), errors.Is(err, vault.ErrLocked):

@@ -1,4 +1,5 @@
 import type { ResourceDetails, ResourceValues } from './registry.ts'
+import { SecretInput } from './secret.tsx'
 import { jsonResult, plainText, rawJSON } from './views.tsx'
 
 export const awsCliPlugin = {
@@ -17,12 +18,11 @@ export const awsCliPlugin = {
         { name: 'accessKeyId', label: 'Access key ID', required: true },
         { name: 'secretAccessKey', label: 'Secret access key', required: true },
         { name: 'sessionToken', label: 'Session token (optional)', required: false },
-      ].map(({ name, label, required }) => <label key={name}>
-        {label}
-        <input type="password" autoComplete="off" value={secrets[name] ?? ''}
+      ].map(({ name, label, required }) => (
+        <SecretInput key={name} label={label} value={secrets[name] ?? ''}
           required={required && !savedSecrets}
-          onChange={(event) => onSecret(name, event.target.value)} />
-      </label>)}
+          onChange={(value) => onSecret(name, value)} />
+      ))}
       <label>
         Region (optional)
         <input value={config.region ?? ''} placeholder="us-east-1"

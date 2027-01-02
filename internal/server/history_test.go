@@ -20,6 +20,7 @@ func TestRecentWindowSplitsQueueAndHistory(t *testing.T) {
 	hour, _ := db.RecentWindow{Count: 1, Unit: db.UnitHours}.Start(now)
 	minutes, _ := db.RecentWindow{Count: 60, Unit: db.UnitMinutes}.Start(now)
 	pending := insertCall(t, store, "waiting", db.ToolCallPending, nil)
+	srv.requests[pending.ID] = openRequest{call: pending}
 	current := insertCall(t, store, "this hour", db.ToolCallApproved, ptr(hour.Add(time.Second)))
 	previous := insertCall(t, store, "previous hour", db.ToolCallRejected, ptr(hour.Add(-time.Second)))
 	older := insertCall(t, store, "older", db.ToolCallExpired, ptr(hour.Add(-3*time.Hour)))

@@ -51,6 +51,7 @@ type resourceView struct {
 	Config                  map[string]string `json:"config"`
 	ResourceText            string            `json:"resourceText"`
 	HasSecrets              bool              `json:"hasSecrets"`
+	Seal                    sealState         `json:"seal"`
 	Secrets                 map[string]string `json:"secrets,omitempty"`
 	ExecutionTimeoutSeconds *int              `json:"executionTimeoutSeconds"`
 	CacheIdleSeconds        *int              `json:"cacheIdleSeconds"`
@@ -95,7 +96,7 @@ func (s *Server) handleCreateResource(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	configJSON, secrets, err := s.sealResource(input, nil)
+	configJSON, secrets, err := s.resourceFields(input, nil)
 	if err != nil {
 		writeResourceError(w, err)
 		return
@@ -110,14 +111,13 @@ func (s *Server) handleCreateResource(w http.ResponseWriter, r *http.Request) {
 		writeResourceError(w, err)
 		return
 	}
-	created, err := s.store.CreateResource(r.Context(), db.Resource{
+	created, err := s.store.CreateSealedResource(r.Context(), db.Resource{
 		Name:               strings.TrimSpace(input.Name),
 		Type:               input.Type,
 		ConfigJSON:         configJSON,
-		SecretsCiphertext:  secrets,
 		ExecutionTimeoutMs: timeout,
 		CacheIdleMs:        idle,
-	})
+	}, s.sealSecrets(secrets))
 	if err != nil {
 		writeResourceError(w, err)
 		return
@@ -150,7 +150,7 @@ func (s *Server) handleUpdateResource(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "resource type cannot change"})
 		return
 	}
-	configJSON, secrets, err := s.sealResource(input, &existing)
+	configJSON, secrets, err := s.resourceFields(input, &existing)
 	if err != nil {
 		writeResourceError(w, err)
 		return
@@ -167,13 +167,17 @@ func (s *Server) handleUpdateResource(w http.ResponseWriter, r *http.Request) {
 	}
 	existing.Name = strings.TrimSpace(input.Name)
 	existing.ConfigJSON = configJSON
-	existing.SecretsCiphertext = secrets
 	existing.ExecutionTimeoutMs = timeout
 	existing.CacheIdleMs = idle
+	if existing.SecretsCiphertext, err = s.sealSecrets(secrets)(existing); err != nil {
+		writeResourceError(w, err)
+		return
+	}
 	if err := s.store.UpdateResource(r.Context(), existing); err != nil {
 		writeResourceError(w, err)
 		return
 	}
+	s.hub.Publish("approvals", `{}`)
 	updated, err := s.store.GetResource(r.Context(), id)
 	if err != nil {
 		writeResourceError(w, err)
@@ -280,7 +284,7 @@ func (s *Server) readResourceInput(w http.ResponseWriter, r *http.Request) (reso
 	return input, true
 }
 
-func (s *Server) sealResource(input resourceInput, existing *db.Resource) (string, []byte, error) {
+func (s *Server) resourceFields(input resourceInput, existing *db.Resource) (string, map[string]string, error) {
 	if input.Name == "" {
 		return "", nil, errors.New("name is required")
 	}
@@ -292,15 +296,7 @@ func (s *Server) sealResource(input resourceInput, existing *db.Resource) (strin
 	if err != nil {
 		return "", nil, err
 	}
-	plain, err := json.Marshal(secrets)
-	if err != nil {
-		return "", nil, err
-	}
-	sealed, err := s.vault.Seal(plain)
-	if err != nil {
-		return "", nil, err
-	}
-	return string(configJSON), sealed, nil
+	return string(configJSON), secrets, nil
 }
 
 func (s *Server) collectFields(input resourceInput, existing *db.Resource) (map[string]string, map[string]string, error) {
@@ -309,14 +305,13 @@ func (s *Server) collectFields(input resourceInput, existing *db.Resource) (map[
 		return nil, nil, fmt.Errorf("unknown resource type %q", input.Type)
 	}
 	savedSecrets := map[string]string{}
-	if existing != nil && len(existing.SecretsCiphertext) > 0 {
-		plain, err := s.vault.Open(existing.SecretsCiphertext)
+	if existing != nil {
+		// A changed resource has no saved secrets, so they must be entered again.
+		saved, _, err := s.openResource(*existing)
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := json.Unmarshal(plain, &savedSecrets); err != nil {
-			return nil, nil, err
-		}
+		savedSecrets = saved
 	}
 	config := map[string]string{}
 	secrets := map[string]string{}
@@ -366,25 +361,22 @@ func (s *Server) resourceView(resource db.Resource, includeSecrets bool) (resour
 	if err := json.Unmarshal([]byte(resource.ConfigJSON), &config); err != nil {
 		return resourceView{}, err
 	}
+	secrets, state, err := s.openResource(resource)
+	if err != nil {
+		return resourceView{}, err
+	}
 	view := resourceView{
 		ID:                      resource.ID,
 		Name:                    resource.Name,
 		Type:                    resource.Type,
 		Config:                  config,
 		ResourceText:            resource.ResourceText,
-		HasSecrets:              len(resource.SecretsCiphertext) > 0,
+		HasSecrets:              len(resource.SecretsCiphertext) > 0 && state != resourceChanged,
+		Seal:                    state,
 		ExecutionTimeoutSeconds: timeoutSeconds(resource.ExecutionTimeoutMs),
 		CacheIdleSeconds:        timeoutSeconds(resource.CacheIdleMs),
 	}
-	if includeSecrets && len(resource.SecretsCiphertext) > 0 {
-		plain, err := s.vault.Open(resource.SecretsCiphertext)
-		if err != nil {
-			return resourceView{}, err
-		}
-		secrets := map[string]string{}
-		if err := json.Unmarshal(plain, &secrets); err != nil {
-			return resourceView{}, err
-		}
+	if includeSecrets {
 		view.Secrets = secrets
 	}
 	return view, nil

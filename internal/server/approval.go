@@ -28,7 +28,10 @@ const (
 	timeoutReason          = "Approval timed out. The user did not approve this command."
 )
 
-var errReasonRequired = errors.New("a rejection reason is required")
+var (
+	errReasonRequired = errors.New("a rejection reason is required")
+	errResourceGone   = errors.New("the resource is no longer available")
+)
 
 type approvalView struct {
 	ID           int64  `json:"id"`
@@ -36,6 +39,7 @@ type approvalView struct {
 	ResourceType string `json:"resourceType,omitempty"`
 	// ResourceConfig is the resource's non-secret settings, for showing the command.
 	ResourceConfig          map[string]string `json:"resourceConfig,omitempty"`
+	ResourceProblem         string            `json:"resourceProblem,omitempty"`
 	HarnessName             string            `json:"harnessName"`
 	Command                 string            `json:"command"`
 	Reason                  string            `json:"reason"`
@@ -84,6 +88,7 @@ func approvalJSON(call db.ToolCall) approvalView {
 }
 
 func (s *Server) presentApproval(ctx context.Context, call db.ToolCall) approvalView {
+	call, held := s.trustedCall(call)
 	view := approvalJSON(call)
 	if (call.Status == db.ToolCallReview || call.Status == db.ToolCallApproved) && call.Output != nil && call.Output.FilePath != "" {
 		view.Truncated = true
@@ -91,6 +96,16 @@ func (s *Server) presentApproval(ctx context.Context, call db.ToolCall) approval
 	}
 	if call.Status == db.ToolCallExecuting {
 		view.ExecutionTimeoutSeconds = int(s.callExecutionLimit(ctx, call) / time.Second)
+	}
+	if held && openCall(call) {
+		// Show settings only once they are proven to be the ones that will be used.
+		view.ResourceType = call.ResourceType
+		config, err := s.callConfig(ctx, call)
+		if err != nil {
+			view.ResourceProblem = err.Error()
+		}
+		view.ResourceConfig = config
+		return view
 	}
 	if call.ResourceID != nil && s.store != nil {
 		resource, err := s.store.GetResource(ctx, *call.ResourceID)
@@ -103,6 +118,27 @@ func (s *Server) presentApproval(ctx context.Context, call db.ToolCall) approval
 		}
 	}
 	return view
+}
+
+func (s *Server) callConfig(ctx context.Context, call db.ToolCall) (map[string]string, error) {
+	if s.vault == nil || call.ResourceID == nil {
+		return nil, errResourceGone
+	}
+	resource, err := s.store.GetResource(ctx, *call.ResourceID)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil, errResourceGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.openForCall(resource, call); err != nil {
+		return nil, err
+	}
+	config := map[string]string{}
+	if err := json.Unmarshal([]byte(resource.ConfigJSON), &config); err != nil {
+		return nil, err
+	}
+	return config, nil
 }
 
 func (s *Server) callExecutionLimit(ctx context.Context, call db.ToolCall) time.Duration {
@@ -186,6 +222,10 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	}
 	views := make([]approvalView, 0, len(calls))
 	for _, call := range calls {
+		// An open request that is not in memory was not sent through GateKeep.
+		if _, held := s.trustedCall(call); openCall(call) && !held {
+			continue
+		}
 		views = append(views, s.presentApproval(r.Context(), call))
 	}
 	writeJSON(w, http.StatusOK, views)
@@ -210,6 +250,10 @@ func (s *Server) handleGetApproval(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not load the approval"})
 		return
 	}
+	if _, held := s.trustedCall(call); openCall(call) && !held {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
 	writeJSON(w, http.StatusOK, s.presentApproval(r.Context(), call))
 }
 
@@ -232,6 +276,11 @@ func (s *Server) handleSeeResults(w http.ResponseWriter, r *http.Request) {
 		writeApprovalError(w, err)
 		return
 	}
+	current, held := s.trustedCall(current)
+	if !held {
+		writeApprovalError(w, db.ErrNotPending)
+		return
+	}
 	run, err := s.armRun(r.Context(), current)
 	if err != nil {
 		writeApprovalError(w, err)
@@ -243,6 +292,7 @@ func (s *Server) handleSeeResults(w http.ResponseWriter, r *http.Request) {
 		writeApprovalError(w, err)
 		return
 	}
+	call = withRequest(call, current)
 	call, err = s.executeApproved(call, true, run)
 	if err != nil {
 		writeApprovalError(w, err)
@@ -360,13 +410,18 @@ func (s *Server) decideApproval(ctx context.Context, id int64, status, decision,
 	execute := decision == db.DecisionApprove
 	storedStatus := status
 	var armed *executionRun
+	var request db.ToolCall
 	if execute {
 		storedStatus = db.ToolCallExecuting
 		current, err := s.store.GetToolCall(ctx, id)
 		if err != nil {
 			return db.ToolCall{}, err
 		}
-		armed, err = s.armRun(ctx, current)
+		var held bool
+		if request, held = s.trustedCall(current); !held {
+			return db.ToolCall{}, db.ErrNotPending
+		}
+		armed, err = s.armRun(ctx, request)
 		if err != nil {
 			return db.ToolCall{}, err
 		}
@@ -379,6 +434,7 @@ func (s *Server) decideApproval(ctx context.Context, id int64, status, decision,
 		return db.ToolCall{}, err
 	}
 	if execute {
+		call = withRequest(call, request)
 		call, err = s.executeApproved(call, false, armed)
 		if err != nil {
 			return db.ToolCall{}, err
@@ -390,14 +446,14 @@ func (s *Server) decideApproval(ctx context.Context, id int64, status, decision,
 
 func (s *Server) runApproved(ctx context.Context, call db.ToolCall) (any, error) {
 	if s.vault == nil || call.ResourceID == nil {
-		return nil, errors.New("the resource is no longer available")
+		return nil, errResourceGone
 	}
 	s.secretsMu.Lock()
 	resource, err := s.store.GetResource(ctx, *call.ResourceID)
 	if err != nil {
 		s.secretsMu.Unlock()
 		if errors.Is(err, db.ErrNotFound) {
-			return nil, errors.New("the resource is no longer available")
+			return nil, errResourceGone
 		}
 		return nil, err
 	}
@@ -406,21 +462,14 @@ func (s *Server) runApproved(ctx context.Context, call db.ToolCall) (any, error)
 		s.secretsMu.Unlock()
 		return nil, fmt.Errorf("unknown resource type %s", resource.Type)
 	}
+	secrets, err := s.openForCall(resource, call)
+	if err != nil {
+		s.secretsMu.Unlock()
+		return nil, err
+	}
 	config := map[string]string{}
 	if resource.ConfigJSON != "" {
 		if err := json.Unmarshal([]byte(resource.ConfigJSON), &config); err != nil {
-			s.secretsMu.Unlock()
-			return nil, err
-		}
-	}
-	secrets := map[string]string{}
-	if len(resource.SecretsCiphertext) > 0 {
-		plain, err := s.vault.Open(resource.SecretsCiphertext)
-		if err != nil {
-			s.secretsMu.Unlock()
-			return nil, err
-		}
-		if err := json.Unmarshal(plain, &secrets); err != nil {
 			s.secretsMu.Unlock()
 			return nil, err
 		}
@@ -435,20 +484,6 @@ func (s *Server) runApproved(ctx context.Context, call db.ToolCall) (any, error)
 	return item.Execute(ctx, command, config, secrets, cache)
 }
 
-func (s *Server) registerApproval(id int64) chan db.ToolCall {
-	ch := make(chan db.ToolCall, 1)
-	s.approvalsMu.Lock()
-	s.approvals[id] = ch
-	s.approvalsMu.Unlock()
-	return ch
-}
-
-func (s *Server) unregisterApproval(id int64) {
-	s.approvalsMu.Lock()
-	delete(s.approvals, id)
-	s.approvalsMu.Unlock()
-}
-
 func (s *Server) notifyPending(call db.ToolCall) {
 	if s.notifier == nil {
 		return
@@ -461,34 +496,29 @@ func (s *Server) notifyPending(call db.ToolCall) {
 }
 
 func (s *Server) deliverApproval(call db.ToolCall) {
-	s.approvalsMu.Lock()
-	ch := s.approvals[call.ID]
-	s.approvalsMu.Unlock()
-	if ch != nil {
+	s.requestsMu.Lock()
+	request, ok := s.requests[call.ID]
+	s.requestsMu.Unlock()
+	if ok {
 		select {
-		case ch <- call:
+		case request.answer <- call:
 		default:
 		}
 	}
 	s.hub.Publish("approvals", fmt.Sprintf(`{"id":%d}`, call.ID))
 }
 
-func (s *Server) waitForApproval(w http.ResponseWriter, r *http.Request, rpcID json.RawMessage, id int64, modern bool) {
-	ch := s.registerApproval(id)
-	defer s.unregisterApproval(id)
+func (s *Server) waitForApproval(w http.ResponseWriter, r *http.Request, rpcID json.RawMessage, request openRequest, modern bool) {
+	id := request.call.ID
+	defer s.dropCall(id)
 	s.hub.Publish("approvals", fmt.Sprintf(`{"id":%d}`, id))
 
-	if fresh, err := s.store.GetToolCall(r.Context(), id); err == nil && fresh.Status != db.ToolCallPending {
-		s.writeToolDecision(w, rpcID, fresh, modern)
-		return
-	}
-
 	select {
-	case call := <-ch:
+	case call := <-request.answer:
 		s.writeToolDecision(w, rpcID, call, modern)
 	case <-r.Context().Done():
 		select {
-		case call := <-ch:
+		case call := <-request.answer:
 			s.writeToolDecision(w, rpcID, call, modern)
 		default:
 			reason := disconnectReason

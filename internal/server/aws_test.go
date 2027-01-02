@@ -115,7 +115,7 @@ func TestAWSResourceAvailabilityAndVault(t *testing.T) {
 		t.Fatalf("test saved credentials = %d", resp.StatusCode)
 	}
 
-	result, err := srv.runApproved(context.Background(), db.ToolCall{ResourceID: &resource.ID, Command: `["sts","get-caller-identity"]`})
+	result, err := srv.runApproved(context.Background(), db.ToolCall{ResourceID: &resource.ID, ResourceName: resource.Name, ResourceType: resource.Type, Command: `["sts","get-caller-identity"]`})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestAWSResourceAvailabilityAndVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAvailability(true)
-	if _, err := srv.runApproved(context.Background(), db.ToolCall{ResourceID: &resource.ID, Command: `["sts","get-caller-identity"]`}); err == nil {
+	if _, err := srv.runApproved(context.Background(), db.ToolCall{ResourceID: &resource.ID, ResourceName: resource.Name, ResourceType: resource.Type, Command: `["sts","get-caller-identity"]`}); err == nil {
 		t.Fatal("execution accepted missing CLI")
 	}
 }

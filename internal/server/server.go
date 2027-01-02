@@ -37,8 +37,9 @@ type Server struct {
 	sessionsMu sync.Mutex
 	sessions   map[string]mcpSession
 
-	approvalsMu sync.Mutex
-	approvals   map[int64]chan db.ToolCall
+	requestsMu sync.Mutex
+	requests   map[int64]openRequest
+	lastCallID int64
 
 	execMu sync.Mutex
 	execs  map[int64]*executionRun
@@ -91,7 +92,7 @@ func New(port int, store *db.Store) (*Server, error) {
 		baseCtx:    baseCtx,
 		stopBase:   stopBase,
 		sessions:   make(map[string]mcpSession),
-		approvals:  make(map[int64]chan db.ToolCall),
+		requests:   make(map[int64]openRequest),
 		execs:      make(map[int64]*executionRun),
 		caches:     cache.New(),
 		openOutput: openOutputFile,

@@ -1,4 +1,5 @@
 import type { ResourceDetails, ResourceValues } from './registry.ts'
+import { SecretInput } from './secret.tsx'
 import { jsonResult, rawText } from './views.tsx'
 
 export const mockPlugin = {
@@ -23,15 +24,12 @@ export const mockPlugin = {
             onChange={(event) => onConfig('host', event.target.value)}
           />
         </label>
-        <label>
-          Token
-          <input
-            autoComplete="off"
-            value={secrets.token ?? ''}
-            placeholder={savedSecrets ? 'Saved. Leave blank to keep it.' : ''}
-            onChange={(event) => onSecret('token', event.target.value)}
-          />
-        </label>
+        <SecretInput
+          label="Token"
+          value={secrets.token ?? ''}
+          placeholder={savedSecrets ? 'Saved. Leave blank to keep it.' : ''}
+          onChange={(value) => onSecret('token', value)}
+        />
       </>
     )
   },

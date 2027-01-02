@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -21,7 +22,21 @@ type Resource struct {
 	UpdatedAt          time.Time
 }
 
+func (r Resource) SealLabel() []byte {
+	return sealLabel(r.ID, r.Type, r.Name, r.ConfigJSON)
+}
+
+func sealLabel(id int64, resourceType, name, configJSON string) []byte {
+	// Marshalling an int64 and strings cannot fail.
+	label, _ := json.Marshal([]any{"gatekeep-resource-v1", id, resourceType, name, configJSON})
+	return label
+}
+
 func (s *Store) CreateResource(ctx context.Context, resource Resource) (Resource, error) {
+	return s.CreateSealedResource(ctx, resource, nil)
+}
+
+func (s *Store) CreateSealedResource(ctx context.Context, resource Resource, seal func(Resource) ([]byte, error)) (Resource, error) {
 	if resource.Name == "" || resource.Type == "" {
 		return Resource{}, fmt.Errorf("resource name and type are required")
 	}
@@ -46,13 +61,18 @@ func (s *Store) CreateResource(ctx context.Context, resource Resource) (Resource
 	if err != nil {
 		return Resource{}, err
 	}
+	resource.ID = id
+	if seal != nil {
+		if resource.SecretsCiphertext, err = seal(resource); err != nil {
+			return Resource{}, err
+		}
+	}
 	if err := putResourceSecret(ctx, tx, id, resource.SecretsCiphertext); err != nil {
 		return Resource{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Resource{}, err
 	}
-	resource.ID = id
 	resource.CreatedAt = now
 	resource.UpdatedAt = now
 	return resource, nil

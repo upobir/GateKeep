@@ -45,6 +45,7 @@ type ToolCall struct {
 	ID              int64
 	ResourceID      *int64
 	ResourceName    string
+	ResourceType    string // set while a request is open; not stored
 	HarnessName     string
 	Command         string
 	Reason          string
@@ -60,6 +61,7 @@ type ToolCall struct {
 	FinishedAt      *time.Time
 }
 
+// CreateToolCall stores a call. A zero ID lets the database choose one.
 func (s *Store) CreateToolCall(ctx context.Context, call ToolCall) (ToolCall, error) {
 	if call.ResourceName == "" || call.HarnessName == "" || call.Command == "" || call.Reason == "" || call.Status == "" {
 		return ToolCall{}, fmt.Errorf("tool call is missing required fields")
@@ -68,12 +70,12 @@ func (s *Store) CreateToolCall(ctx context.Context, call ToolCall) (ToolCall, er
 	outputPath, outputPreview, outputCharacters := outputValues(call.Output)
 	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO tool_calls(
-			resource_id, resource_name, harness_name,
+			id, resource_id, resource_name, harness_name,
 			command, reason, status, decision, decision_reason,
 			execution_status, result, output_file_path, output_preview, output_characters, created_at, updated_at, decided_at, finished_at
-		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES(NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
-		call.ResourceID, call.ResourceName, call.HarnessName,
+		call.ID, call.ResourceID, call.ResourceName, call.HarnessName,
 		call.Command, call.Reason, call.Status, call.Decision, call.DecisionReason,
 		call.ExecutionStatus, call.Result, outputPath, outputPreview, outputCharacters, formatTime(now), formatTime(now), formatTimePtr(call.DecidedAt), formatTimePtr(call.FinishedAt),
 	)
@@ -88,6 +90,13 @@ func (s *Store) CreateToolCall(ctx context.Context, call ToolCall) (ToolCall, er
 	call.CreatedAt = now
 	call.UpdatedAt = now
 	return call, nil
+}
+
+// MaxToolCallID is the highest id in use, or 0 when there are no calls.
+func (s *Store) MaxToolCallID(ctx context.Context) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM tool_calls`).Scan(&id)
+	return id, err
 }
 
 func (s *Store) GetToolCall(ctx context.Context, id int64) (ToolCall, error) {

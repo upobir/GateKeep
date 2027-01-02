@@ -13,6 +13,7 @@ type Resource = {
   config: Record<string, string>
   resourceText: string
   hasSecrets: boolean
+  seal: 'sealed' | 'review' | 'changed'
   secrets?: Record<string, string>
   executionTimeoutSeconds: number | null
   cacheIdleSeconds: number | null
@@ -121,6 +122,9 @@ export function Resources() {
                 onClick={() => setScreen({ mode: 'view', resource })}
               >
                 {resourceLabel(resource.type, resource.name)}
+                {resource.seal === 'sealed' ? null : (
+                  <span className="resource-flag">{resource.seal === 'review' ? 'Needs review' : 'Changed outside GateKeep'}</span>
+                )}
               </button>
             ))}
           </div>
@@ -183,6 +187,20 @@ function ResourceView({
           <dd>{resource.cacheIdleSeconds != null ? `${resource.cacheIdleSeconds} seconds` : '5 minutes'}</dd>
         </div>
       </dl>
+      {resource.seal === 'review' ? (
+        <p className="notice-box">
+          <span>Review needed</span>
+          Open Edit, check every value and the secrets, then click Save. Saving adds a signature that lets GateKeep
+          detect changes made by other programs. Commands cannot run on this resource until then.
+        </p>
+      ) : null}
+      {resource.seal === 'changed' ? (
+        <p className="notice-box">
+          <span>Changed outside GateKeep</span>
+          Another program edited this resource, so GateKeep will not use it. To repair it, choose Edit, check every value
+          and enter its secrets again. Otherwise delete it.
+        </p>
+      ) : null}
       {error ? <p className="error">{error}</p> : null}
       <div className="form-actions">
         <button type="button" className="primary" onClick={onEdit}>

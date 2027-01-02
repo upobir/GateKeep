@@ -305,9 +305,10 @@ func (s *Server) queueToolCall(w http.ResponseWriter, r *http.Request, req rpcRe
 		return
 	}
 
-	stored, err := s.store.CreateToolCall(r.Context(), db.ToolCall{
+	request, err := s.queueCall(r.Context(), db.ToolCall{
 		ResourceID:   &resource.ID,
 		ResourceName: resource.Name,
+		ResourceType: resource.Type,
 		HarnessName:  harnessName,
 		Command:      call.Command,
 		Reason:       call.Reason,
@@ -317,8 +318,8 @@ func (s *Server) queueToolCall(w http.ResponseWriter, r *http.Request, req rpcRe
 		writeRPCError(w, http.StatusInternalServerError, req.ID, mcp.CodeInternal, "could not queue the request", nil)
 		return
 	}
-	s.notifyPending(stored)
-	s.waitForApproval(w, r, req.ID, stored.ID, modern)
+	s.notifyPending(request.call)
+	s.waitForApproval(w, r, req.ID, request, modern)
 }
 
 func (s *Server) writeToolList(w http.ResponseWriter, r *http.Request, id json.RawMessage, modern bool) {

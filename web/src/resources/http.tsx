@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
+import { SecretInput } from './secret.tsx'
 import { requestText, responseText } from './httpText.ts'
 import { TLSSelect, tlsLabel } from './tls.tsx'
 import { jsonResult, rawJSON } from './views.tsx'
@@ -87,29 +88,21 @@ export const httpPlugin = {
                 onChange={(event) => onConfig('apiKeyHeader', event.target.value)}
               />
             </label>
-            <label>
-              API key
-              <input
-                type="password"
-                autoComplete="off"
-                value={secrets.apiKey ?? ''}
-                placeholder={saved}
-                onChange={(event) => onSecret('apiKey', event.target.value)}
-              />
-            </label>
+            <SecretInput
+              label="API key"
+              value={secrets.apiKey ?? ''}
+              placeholder={saved}
+              onChange={(value) => onSecret('apiKey', value)}
+            />
           </>
         ) : null}
         {config.auth === 'bearer' ? (
-          <label>
-            Token
-            <input
-              type="password"
-              autoComplete="off"
-              value={secrets.token ?? ''}
-              placeholder={saved}
-              onChange={(event) => onSecret('token', event.target.value)}
-            />
-          </label>
+          <SecretInput
+            label="Token"
+            value={secrets.token ?? ''}
+            placeholder={saved}
+            onChange={(value) => onSecret('token', value)}
+          />
         ) : null}
         {config.auth === 'basic' ? (
           <>
@@ -121,16 +114,12 @@ export const httpPlugin = {
                 onChange={(event) => onConfig('username', event.target.value)}
               />
             </label>
-            <label>
-              Password
-              <input
-                type="password"
-                autoComplete="off"
-                value={secrets.password ?? ''}
-                placeholder={saved}
-                onChange={(event) => onSecret('password', event.target.value)}
-              />
-            </label>
+            <SecretInput
+              label="Password"
+              value={secrets.password ?? ''}
+              placeholder={saved}
+              onChange={(value) => onSecret('password', value)}
+            />
           </>
         ) : null}
       </>
