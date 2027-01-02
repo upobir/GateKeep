@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { errorMessage, postJSON } from './auth.ts'
+import { errorMessage, openSession } from './auth.ts'
 
 export function Gate({
   title,
@@ -35,7 +35,7 @@ export function Setup({ onUnlocked }: { onUnlocked: () => void }) {
     }
     setPending(true)
     setError('')
-    const response = await postJSON('/api/setup', { password, confirm })
+    const response = await openSession('/api/setup', { password, confirm })
     setPending(false)
     if (!response.ok) {
       setError(await errorMessage(response))
@@ -81,9 +81,11 @@ export function Setup({ onUnlocked }: { onUnlocked: () => void }) {
 
 export function Unlock({
   databasePath,
+  replaced,
   onUnlocked,
 }: {
   databasePath: string
+  replaced: boolean
   onUnlocked: () => void
 }) {
   const [password, setPassword] = useState('')
@@ -95,7 +97,7 @@ export function Unlock({
     event.preventDefault()
     setPending(true)
     setError('')
-    const response = await postJSON('/api/unlock', { password })
+    const response = await openSession('/api/unlock', { password })
     setPending(false)
     if (!response.ok) {
       setError(await errorMessage(response))
@@ -126,6 +128,9 @@ export function Unlock({
         )
       }
     >
+      {replaced ? (
+        <p>GateKeep is active in another tab. Unlock here to use this tab instead. The other tab will lock.</p>
+      ) : null}
       <form onSubmit={submit}>
         <label>
           Password

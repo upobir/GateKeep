@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { postJSON, type AuthInfo } from './auth.ts'
+import { apiFetch, postJSON, type AuthInfo } from './auth.ts'
 import { History } from './History.tsx'
 import { Queue } from './Queue.tsx'
 import { Resources } from './resources/Resources.tsx'
 import { Password } from './Password.tsx'
 import { Settings } from './Settings.tsx'
-import { useLiveStatus } from './status.ts'
+import { useLiveStatus, type SessionEnd } from './status.ts'
 
 const pages = [
   { path: '/', label: 'Approval Queue' },
@@ -47,16 +47,24 @@ function approvalID(path: string): number | null {
   return Number(raw)
 }
 
-export function Shell({ auth, onChange }: { auth: AuthInfo; onChange: () => void }) {
+export function Shell({
+  auth,
+  onChange,
+  onEnd,
+}: {
+  auth: AuthInfo
+  onChange: () => void
+  onEnd: (why: SessionEnd) => void
+}) {
   const { path, go } = usePath()
-  const { status, queueTick } = useLiveStatus(onChange)
+  const { status, queueTick } = useLiveStatus(onEnd)
   const pendingCount = usePendingCount(queueTick)
   const focusID = approvalID(path)
   const page = focusID != null ? pages[0] : pages.find((item) => item.path === path)
 
   async function lock() {
     await postJSON('/api/lock', {})
-    onChange()
+    onEnd('locked')
   }
 
   return (
@@ -114,7 +122,7 @@ function usePendingCount(tick: number) {
 
   useEffect(() => {
     let stop = false
-    fetch('/api/approvals')
+    apiFetch('/api/approvals')
       .then(async (response) => {
         if (!response.ok || stop) {
           return
@@ -146,7 +154,7 @@ function BuildVersion() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/api/version', { signal: controller.signal, cache: 'no-store' })
+    apiFetch('/api/version', { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
         if (response.ok) setBuild(await response.json())
       })

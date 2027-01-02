@@ -16,7 +16,7 @@ func TestVersionUsesBinaryMetadataWithoutSession(t *testing.T) {
 	}
 	defer srv.listener.Close()
 	response := httptest.NewRecorder()
-	srv.http.Handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/version", nil))
+	srv.http.Handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, srv.URL()+"/api/version", nil))
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d", response.Code)
 	}

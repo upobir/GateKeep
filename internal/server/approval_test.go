@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"strconv"
 	"strings"
 	"testing"
@@ -1023,11 +1022,7 @@ func waitPendingCommand(t *testing.T, store *db.Store, command string) {
 
 func unlockedClient(t *testing.T, srv *Server) *http.Client {
 	t.Helper()
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &http.Client{Timeout: 5 * time.Second, Jar: jar}
+	client := uiClient(5 * time.Second)
 	resp, err := client.Post(srv.URL()+"/api/setup", "application/json", strings.NewReader(`{"password":"correct horse","confirm":"correct horse"}`))
 	if err != nil {
 		t.Fatal(err)

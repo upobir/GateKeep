@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"gatekeep/internal/vault"
 )
-
-const sessionCookie = "gatekeep_session"
 
 func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -60,9 +59,9 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		writeVaultError(w, err)
 		return
 	}
-	setSessionCookie(w, session)
+	// Any other tab held the previous token, which has just stopped working.
 	s.hub.Publish("auth", `{"state":"session"}`)
-	writeJSON(w, http.StatusOK, map[string]string{"state": "unlocked"})
+	writeSession(w, session)
 }
 
 func (s *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
@@ -81,9 +80,9 @@ func (s *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 		writeVaultError(w, err)
 		return
 	}
-	setSessionCookie(w, session)
+	// Any other tab held the previous token, which has just stopped working.
 	s.hub.Publish("auth", `{"state":"session"}`)
-	writeJSON(w, http.StatusOK, map[string]string{"state": "unlocked"})
+	writeSession(w, session)
 }
 
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +120,6 @@ func (s *Server) handleLock(w http.ResponseWriter, r *http.Request) {
 		s.vault.Lock()
 	}
 	s.hub.Publish("auth", `{"state":"locked"}`)
-	clearSessionCookie(w)
 	writeJSON(w, http.StatusOK, map[string]string{"state": "locked"})
 }
 
@@ -176,34 +174,18 @@ func writeVaultError(w http.ResponseWriter, err error) {
 	}
 }
 
+// sessionToken reads the token from the Authorization header.
+// The UI keeps it in page memory, so no other page or port receives it.
 func sessionToken(r *http.Request) string {
-	cookie, err := r.Cookie(sessionCookie)
-	if err != nil {
+	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
 		return ""
 	}
-	return cookie.Value
+	return token
 }
 
-func setSessionCookie(w http.ResponseWriter, session vault.Session) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    session.Token,
-		Path:     "/",
-		Expires:  session.ExpiresAt,
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-	})
-}
-
-func clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-	})
+func writeSession(w http.ResponseWriter, session vault.Session) {
+	writeJSON(w, http.StatusOK, map[string]string{"state": "unlocked", "token": session.Token})
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, dest any) bool {

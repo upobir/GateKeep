@@ -350,7 +350,7 @@ func TestSavedOutputOpensNativeApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	endpoint := srv.URL() + "/api/approvals/" + strconv.FormatInt(call.ID, 10) + "/output/open"
-	locked, err := http.Post(endpoint, "application/json", nil)
+	locked, err := uiClient(0).Post(endpoint, "application/json", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

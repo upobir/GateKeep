@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { errorMessage } from './auth.ts'
+import { apiFetch, errorMessage } from './auth.ts'
 import { commandViews, resourceLabel, resultViews } from './resources/registry.ts'
 import { ViewBox } from './ViewBox.tsx'
 
@@ -34,7 +34,7 @@ export function Queue({ focusID, tick }: { focusID: number | null; tick: number 
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch('/api/approvals')
+      const response = await apiFetch('/api/approvals')
       if (!response.ok) {
         setError(await errorMessage(response))
         return
@@ -46,7 +46,7 @@ export function Queue({ focusID, tick }: { focusID: number | null; tick: number 
         setMissing(false)
         return
       }
-      const one = await fetch(`/api/approvals/${focusID}`)
+      const one = await apiFetch(`/api/approvals/${focusID}`)
       if (one.status === 404) {
         setFocused(null)
         setMissing(true)
@@ -66,7 +66,7 @@ export function Queue({ focusID, tick }: { focusID: number | null; tick: number 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void load()
-      void fetch('/api/settings/approval-timeout')
+      void apiFetch('/api/settings/approval-timeout')
         .then(async (response) => {
           if (!response.ok) {
             return
@@ -193,7 +193,7 @@ function ApprovalCard({
     }
     setError('')
     try {
-      const response = await fetch(`/api/approvals/${call.id}/${action}`, {
+      const response = await apiFetch(`/api/approvals/${call.id}/${action}`, {
         method: 'POST',
         ...(action === 'reject' || action === 'cancel'
           ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) }
@@ -225,7 +225,7 @@ function ApprovalCard({
     setOpeningFile(true)
     setError('')
     try {
-      const response = await fetch(`/api/approvals/${call.id}/output/open`, { method: 'POST' })
+      const response = await apiFetch(`/api/approvals/${call.id}/output/open`, { method: 'POST' })
       if (!response.ok) setError(await errorMessage(response))
     } catch {
       setError('Could not reach GateKeep to open the saved output.')
@@ -434,7 +434,7 @@ function DeleteCall({ id, onDeleted }: { id: number; onDeleted: () => void | Pro
     setPending(true)
     setError('')
     try {
-      const response = await fetch(`/api/approvals/${id}`, { method: 'DELETE' })
+      const response = await apiFetch(`/api/approvals/${id}`, { method: 'DELETE' })
       if (!response.ok) {
         setError(await errorMessage(response))
         return
