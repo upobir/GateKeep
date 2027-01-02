@@ -218,6 +218,7 @@ func TestOutputLimitSetting(t *testing.T) {
 func storedOutput(t *testing.T, store *db.Store, raw string) db.ToolCall {
 	t.Helper()
 	call := successfulOutput(raw)
+	call.ID = 0
 	call.ResourceName, call.HarnessName, call.Command, call.Reason = "local", "test", "query", "test output"
 	call, err := store.CreateToolCall(context.Background(), call)
 	if err != nil {

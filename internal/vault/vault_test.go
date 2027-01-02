@@ -27,7 +27,7 @@ func TestSecretSurvivesRestart(t *testing.T) {
 	if _, err := svc.Setup(ctx, "correct horse", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := svc.Seal([]byte("db password"))
+	sealed, err := svc.Seal([]byte("db password"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestSecretSurvivesRestart(t *testing.T) {
 
 	reopened := openStore(t, path)
 	svc = New(reopened)
-	if _, err := svc.Open(sealed); !errors.Is(err, ErrLocked) {
+	if _, err := svc.Open(sealed, nil); !errors.Is(err, ErrLocked) {
 		t.Fatalf("open before unlock = %v", err)
 	}
 	if _, err := svc.Unlock(ctx, "wrong password"); !errors.Is(err, ErrWrongPassword) {
@@ -55,7 +55,7 @@ func TestSecretSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := svc.Open(stored)
+	plain, err := svc.Open(stored, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestSecretSurvivesRestart(t *testing.T) {
 	}
 
 	svc.Lock()
-	if _, err := svc.Open(stored); !errors.Is(err, ErrLocked) {
+	if _, err := svc.Open(stored, nil); !errors.Is(err, ErrLocked) {
 		t.Fatalf("open after lock = %v", err)
 	}
 }
@@ -99,7 +99,7 @@ func TestChangePasswordReencryptsSecrets(t *testing.T) {
 	if _, err := svc.Setup(ctx, "correct horse", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := svc.Seal([]byte("db password"))
+	sealed, err := svc.Seal([]byte("db password"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestChangePasswordReencryptsSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := svc.Open(got.SecretsCiphertext)
+	plain, err := svc.Open(got.SecretsCiphertext, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,11 +169,11 @@ func TestInterruptedPasswordChangeKeepsOldPassword(t *testing.T) {
 	if _, err := svc.Setup(ctx, "correct horse", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
-	firstSeal, err := svc.Seal([]byte("one"))
+	firstSeal, err := svc.Seal([]byte("one"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	secondSeal, err := svc.Seal([]byte("two"))
+	secondSeal, err := svc.Seal([]byte("two"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestInterruptedPasswordChangeKeepsOldPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := svc.Open(got.SecretsCiphertext)
+	plain, err := svc.Open(got.SecretsCiphertext, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestRetiredSecretsAreDroppedOnOpen(t *testing.T) {
 	if _, err := svc.Setup(ctx, "correct horse", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := svc.Seal([]byte("db password"))
+	sealed, err := svc.Seal([]byte("db password"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestRetiredSecretsAreDroppedOnOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := svc.Open(got.SecretsCiphertext)
+	plain, err := svc.Open(got.SecretsCiphertext, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

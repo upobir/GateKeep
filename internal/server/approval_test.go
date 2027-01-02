@@ -899,16 +899,15 @@ func sealMockToken(t *testing.T, srv *Server, store *db.Store, name, token strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := srv.vault.Seal(plain)
-	if err != nil {
-		t.Fatal(err)
-	}
 	resource, err := store.ResourceByName(context.Background(), "mock", name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resource.ConfigJSON = `{"host":"db.example"}`
-	resource.SecretsCiphertext = sealed
+	resource.SecretsCiphertext, err = srv.vault.Seal(plain, resource.SealLabel())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := store.UpdateResource(context.Background(), resource); err != nil {
 		t.Fatal(err)
 	}

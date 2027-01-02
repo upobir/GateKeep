@@ -158,12 +158,16 @@ func (s *Store) RecoverPasswordChange(ctx context.Context) error {
 
 type SecretCopy struct {
 	ResourceID int64
+	Name       string
+	Label      []byte
 	Ciphertext []byte
 }
 
 func (s *Store) SecretsForGeneration(ctx context.Context, generation int) ([]SecretCopy, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT resource_id, ciphertext FROM resource_secrets WHERE generation = ? ORDER BY resource_id
+		SELECT r.id, r.type, r.name, r.config_json, s.ciphertext
+		FROM resource_secrets AS s JOIN resources AS r ON r.id = s.resource_id
+		WHERE s.generation = ? ORDER BY r.id
 	`, generation)
 	if err != nil {
 		return nil, err
@@ -172,9 +176,11 @@ func (s *Store) SecretsForGeneration(ctx context.Context, generation int) ([]Sec
 	var copies []SecretCopy
 	for rows.Next() {
 		var copy SecretCopy
-		if err := rows.Scan(&copy.ResourceID, &copy.Ciphertext); err != nil {
+		var resourceType, configJSON string
+		if err := rows.Scan(&copy.ResourceID, &resourceType, &copy.Name, &configJSON, &copy.Ciphertext); err != nil {
 			return nil, err
 		}
+		copy.Label = sealLabel(copy.ResourceID, resourceType, copy.Name, configJSON)
 		copies = append(copies, copy)
 	}
 	if err := rows.Err(); err != nil {

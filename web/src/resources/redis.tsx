@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
+import { SecretInput } from './secret.tsx'
 import { TLSSelect, tlsLabel } from './tls.tsx'
 import { jsonResult, plainText, rawJSON } from './views.tsx'
 
@@ -73,16 +74,12 @@ export const redisPlugin = {
           User (optional, ACL)
           <input value={config.user ?? ''} onChange={(event) => onConfig('user', event.target.value)} />
         </label>
-        <label>
-          Password (optional)
-          <input
-            type="password"
-            autoComplete="off"
-            value={secrets.password ?? ''}
-            placeholder={savedSecrets ? 'Saved. Leave blank to keep it.' : ''}
-            onChange={(event) => onSecret('password', event.target.value)}
-          />
-        </label>
+        <SecretInput
+          label="Password (optional)"
+          value={secrets.password ?? ''}
+          placeholder={savedSecrets ? 'Saved. Leave blank to keep it.' : ''}
+          onChange={(value) => onSecret('password', value)}
+        />
         <TLSSelect value={config.tls} onChange={(value) => onConfig('tls', value)} />
       </>
     )

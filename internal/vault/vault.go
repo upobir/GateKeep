@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"gatekeep/internal/db"
+
 	"golang.org/x/crypto/argon2"
 )
 
@@ -38,6 +39,15 @@ var (
 	ErrLocked         = errors.New("locked")
 	ErrUnlockDuration = errors.New("unlock duration must be from 1 minute to 24 hours")
 )
+
+// ChangedError means a resource no longer matches its secrets.
+type ChangedError struct {
+	Resource string
+}
+
+func (e *ChangedError) Error() string {
+	return fmt.Sprintf("resource %q was changed outside GateKeep; edit or delete it, then try again", e.Resource)
+}
 
 type Session struct {
 	Token     string
@@ -119,7 +129,7 @@ func (s *Service) Setup(ctx context.Context, password, confirm string) (Session,
 		zero(key)
 		return Session{}, err
 	}
-	verifier, err := encrypt(key, secret)
+	verifier, err := encrypt(key, secret, nil)
 	zero(secret)
 	if err != nil {
 		zero(key)
@@ -154,7 +164,7 @@ func (s *Service) Unlock(ctx context.Context, password string) (Session, error) 
 		return Session{}, fmt.Errorf("stored password parameters are invalid")
 	}
 	key := derive(password, record.Salt, uint32(record.Time), uint32(record.Memory), uint8(record.Threads))
-	opened, err := decrypt(key, record.Verifier)
+	opened, err := decrypt(key, record.Verifier, nil)
 	if err != nil || len(opened) != 32 {
 		zero(key)
 		zero(opened)
@@ -215,7 +225,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, password, confirm
 		zero(newKey)
 		return err
 	}
-	verifier, err := encrypt(newKey, secret)
+	verifier, err := encrypt(newKey, secret, nil)
 	zero(secret)
 	if err != nil {
 		zero(newKey)
@@ -248,17 +258,23 @@ func (s *Service) ChangePassword(ctx context.Context, current, password, confirm
 		return err
 	}
 	for _, copy := range copies {
-		plain, err := decrypt(oldKey, copy.Ciphertext)
+		label := copy.Label
+		plain, err := decrypt(oldKey, copy.Ciphertext, label)
 		if err != nil {
-			zero(plain)
-			return fmt.Errorf("could not read a stored secret")
+			// Secrets saved before labels existed stay unlabelled, so that
+			// a password change does not stand in for the user's review.
+			label = nil
+			plain, err = decrypt(oldKey, copy.Ciphertext, label)
 		}
-		sealed, err := encrypt(newKey, plain)
+		if err != nil {
+			return &ChangedError{Resource: copy.Name}
+		}
+		sealed, err := encrypt(newKey, plain, label)
 		zero(plain)
 		if err != nil {
 			return err
 		}
-		opened, err := decrypt(newKey, sealed)
+		opened, err := decrypt(newKey, sealed, label)
 		zero(opened)
 		if err != nil {
 			return err
@@ -314,22 +330,24 @@ func (s *Service) Valid(token string) bool {
 	return true
 }
 
-func (s *Service) Seal(plaintext []byte) ([]byte, error) {
+// Seal encrypts plaintext and ties it to label.
+func (s *Service) Seal(plaintext, label []byte) ([]byte, error) {
 	key, err := s.keyCopy()
 	if err != nil {
 		return nil, err
 	}
 	defer zero(key)
-	return encrypt(key, plaintext)
+	return encrypt(key, plaintext, label)
 }
 
-func (s *Service) Open(ciphertext []byte) ([]byte, error) {
+// Open returns what Seal was given. It fails if label or ciphertext changed.
+func (s *Service) Open(ciphertext, label []byte) ([]byte, error) {
 	key, err := s.keyCopy()
 	if err != nil {
 		return nil, err
 	}
 	defer zero(key)
-	opened, err := decrypt(key, ciphertext)
+	opened, err := decrypt(key, ciphertext, label)
 	if err != nil {
 		return nil, ErrWrongPassword
 	}
@@ -404,7 +422,7 @@ func derive(password string, salt []byte, time, memory uint32, threads uint8) []
 	return argon2.IDKey([]byte(password), salt, time, memory, threads, 32)
 }
 
-func encrypt(key, plaintext []byte) ([]byte, error) {
+func encrypt(key, plaintext, label []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
@@ -417,10 +435,10 @@ func encrypt(key, plaintext []byte) ([]byte, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return gcm.Seal(nonce, nonce, plaintext, nil), nil
+	return gcm.Seal(nonce, nonce, plaintext, label), nil
 }
 
-func decrypt(key, sealed []byte) ([]byte, error) {
+func decrypt(key, sealed, label []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
@@ -433,7 +451,7 @@ func decrypt(key, sealed []byte) ([]byte, error) {
 		return nil, errors.New("ciphertext is too short")
 	}
 	nonce := sealed[:gcm.NonceSize()]
-	return gcm.Open(nil, nonce, sealed[gcm.NonceSize():], nil)
+	return gcm.Open(nil, nonce, sealed[gcm.NonceSize():], label)
 }
 
 func newToken() (string, error) {

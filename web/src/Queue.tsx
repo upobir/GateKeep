@@ -8,6 +8,7 @@ export type Approval = {
   resourceName: string
   resourceType?: string
   resourceConfig?: Record<string, string>
+  resourceProblem?: string
   harnessName: string
   command: string
   reason: string
@@ -318,12 +319,15 @@ function ApprovalCard({
           </button>
         </form>
       ) : null}
+      {waiting && !running && call.resourceProblem ? (
+        <p className="error">{call.resourceProblem}</p>
+      ) : null}
       {waiting && !running ? (
         <div className="decision-row">
-          <button type="button" className="approve" disabled={pending} onClick={() => void decide('approve')}>
+          <button type="button" className="approve" disabled={pending || Boolean(call.resourceProblem)} onClick={() => void decide('approve')}>
             Approve
           </button>
-          <button type="button" className="see" disabled={pending} onClick={() => void decide('results')}>
+          <button type="button" className="see" disabled={pending || Boolean(call.resourceProblem)} onClick={() => void decide('results')}>
             See results
           </button>
         </div>

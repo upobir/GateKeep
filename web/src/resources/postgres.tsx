@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { ResourceDetails, ResourceValues } from './registry.ts'
+import { SecretInput } from './secret.tsx'
 import { TLSSelect, tlsLabel } from './tls.tsx'
 import { sqlCommandViews, sqlResultViews } from './views.tsx'
 
@@ -53,16 +54,12 @@ export const postgresPlugin = {
           User
           <input value={config.user ?? ''} required onChange={(event) => onConfig('user', event.target.value)} />
         </label>
-        <label>
-          Password
-          <input
-            type="password"
-            autoComplete="off"
-            value={secrets.password ?? ''}
-            placeholder={savedSecrets ? 'Saved. Leave blank to keep it.' : ''}
-            onChange={(event) => onSecret('password', event.target.value)}
-          />
-        </label>
+        <SecretInput
+          label="Password"
+          value={secrets.password ?? ''}
+          placeholder={savedSecrets ? 'Saved. Leave blank to keep it.' : ''}
+          onChange={(value) => onSecret('password', value)}
+        />
         <TLSSelect value={config.tls} onChange={(value) => onConfig('tls', value)} />
       </>
     )
