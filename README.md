@@ -20,6 +20,22 @@ GateKeep runs on **macOS 12 or later**, on both Apple Silicon and Intel Macs. Li
 
 ## Installation
 
+Install with Homebrew or the DMG, not both.
+
+### Homebrew
+
+```bash
+brew install upobir/tap/gatekeep
+```
+
+This builds GateKeep from source on your Mac. Start it with:
+
+```bash
+gatekeep
+```
+
+### DMG
+
 1. Download the latest DMG for your Mac from the [Releases](../../releases) page:
 
    | Mac | File |
@@ -38,9 +54,9 @@ Once running, GateKeep stays in your menu bar. Click its icon to open the web UI
 
 ### Updates
 
-GateKeep checks GitHub for new releases at startup. When an update is available, **Get v…** appears in the menu bar menu and takes you to the download page. Your current version is listed in the same menu and in the web UI sidebar. Development builds do not check for updates.
+GateKeep checks GitHub for new releases at startup. When an update is available, **Get v…** appears in the menu bar menu and takes you to the release page. If you installed with Homebrew, run `brew upgrade gatekeep`, then quit GateKeep from the menu bar and start it again. Your current version is listed in the same menu and in the web UI sidebar. Development builds do not check for updates.
 
-### Verifying a download
+### Verifying a DMG
 
 Every release is built by GitHub Actions directly from this repository. You can use the [GitHub CLI](https://cli.github.com/) to confirm that your DMG is an authentic, unmodified build:
 

@@ -35,4 +35,14 @@ echo next >> tracked
 git commit -qam next
 reject v1.2.3
 [[ "$(bash "$script_dir/version.sh" dev)" == dev-* ]]
+no_git=$(mktemp -d)
+trap 'rm -rf "$fixture" "$no_git"' EXIT
+cd "$no_git"
+[[ "$(bash "$script_dir/version.sh" source v1.2.3)" == v1.2.3 ]]
+for bad in '' 1.2.3 v01.2.3 v1.2.3-rc.1; do
+  if bash "$script_dir/version.sh" source "$bad" >/dev/null 2>&1; then
+    echo "Unexpectedly accepted source version: ${bad:-missing}" >&2
+    exit 1
+  fi
+done
 echo 'Version validation checks passed.'
