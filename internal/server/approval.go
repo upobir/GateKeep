@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -90,7 +91,11 @@ func approvalJSON(call db.ToolCall) approvalView {
 func (s *Server) presentApproval(ctx context.Context, call db.ToolCall) approvalView {
 	call, held := s.trustedCall(call)
 	view := approvalJSON(call)
-	if (call.Status == db.ToolCallReview || call.Status == db.ToolCallApproved) && call.Output != nil && call.Output.FilePath != "" {
+	if call.Status == db.ToolCallReview {
+		result, ok := s.heldResult(call.ID)
+		view.Truncated = ok && result.truncated()
+	}
+	if call.Status == db.ToolCallApproved && call.Output != nil && call.Output.FilePath != "" {
 		view.Truncated = true
 		view.ResultFilePath = call.Output.FilePath
 	}
@@ -316,8 +321,26 @@ func (s *Server) handleSendResults(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database is unavailable"})
 		return
 	}
-	call, err := s.store.FinishReview(r.Context(), id, db.DecisionApprove, "")
+	current, err := s.store.GetToolCall(r.Context(), id)
 	if err != nil {
+		writeApprovalError(w, err)
+		return
+	}
+	result, held := s.heldResult(id)
+	if !held || current.Status != db.ToolCallReview {
+		writeApprovalError(w, db.ErrNotPending)
+		return
+	}
+	current.Status = db.ToolCallApproved
+	current.ExecutionStatus = &result.status
+	current.Result = &result.text
+	output := s.prepareOutput(current, result.limit)
+	call, err := s.store.SendReviewed(r.Context(), id, result.status, result.text, output)
+	if err != nil {
+		// The call was decided or expired meanwhile, so nothing is sent.
+		if output.FilePath != "" {
+			_ = os.Remove(output.FilePath)
+		}
 		writeApprovalError(w, err)
 		return
 	}
@@ -351,7 +374,7 @@ func (s *Server) handleReject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if current.Status == db.ToolCallReview {
-		call, err := s.store.FinishReview(r.Context(), id, db.DecisionReject, body.Reason)
+		call, err := s.store.RejectReviewed(r.Context(), id, body.Reason)
 		if err != nil {
 			writeApprovalError(w, err)
 			return

@@ -18,6 +18,16 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
   return fetch(path, { ...init, headers, credentials: 'omit' })
 }
 
+// sendRequest is apiFetch for callers that only look at the response. If the
+// server cannot be reached, they get an error response instead of an exception.
+export async function sendRequest(path: string, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await apiFetch(path, init)
+  } catch {
+    return Response.json({ error: 'Could not reach GateKeep.' }, { status: 503 })
+  }
+}
+
 // openSession sets up or unlocks GateKeep and keeps the new token.
 export async function openSession(path: '/api/setup' | '/api/unlock', body: unknown): Promise<Response> {
   const response = await postJSON(path, body)
@@ -40,7 +50,7 @@ export async function getAuth(): Promise<AuthInfo> {
 }
 
 export async function postJSON(path: string, body: unknown): Promise<Response> {
-  return apiFetch(path, {
+  return sendRequest(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

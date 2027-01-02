@@ -281,43 +281,46 @@ func (s *Store) BeginExecution(ctx context.Context, id int64) (ToolCall, error) 
 	return s.GetToolCall(ctx, id)
 }
 
-// FinishReview records the choice to send or withhold a result already in hand.
-// The execution status and result stay as they were.
-func (s *Store) FinishReview(ctx context.Context, id int64, decision, reason string) (ToolCall, error) {
-	if decision != DecisionApprove && decision != DecisionReject {
-		return ToolCall{}, fmt.Errorf("tool call resolution is incomplete")
-	}
-	status := ToolCallApproved
-	if decision == DecisionReject {
-		status = ToolCallRejected
-	}
-	now := time.Now().UTC()
-	var decisionReason any
-	if trimmed := strings.TrimSpace(reason); trimmed != "" {
-		decisionReason = trimmed
-	}
-	result, err := s.db.ExecContext(ctx, `
+// SendReviewed records that the user sent a result, and stores it for the first time.
+func (s *Store) SendReviewed(ctx context.Context, id int64, executionStatus, result string, output ToolCallOutput) (ToolCall, error) {
+	now := formatTime(time.Now().UTC())
+	outputPath, outputPreview, outputCharacters := outputValues(&output)
+	updated, err := s.db.ExecContext(ctx, `
 		UPDATE tool_calls SET
 			status = ?,
 			decision = ?,
-			decision_reason = ?,
+			decision_reason = NULL,
+			execution_status = ?,
+			result = ?,
+			output_file_path = ?,
+			output_preview = ?,
+			output_characters = ?,
 			updated_at = ?,
 			decided_at = ?,
 			finished_at = ?
 		WHERE id = ? AND status = ?
-	`, status, decision, decisionReason, formatTime(now), formatTime(now), formatTime(now), id, ToolCallReview)
+	`, ToolCallApproved, DecisionApprove, executionStatus, result, outputPath, outputPreview, outputCharacters, now, now, now, id, ToolCallReview)
 	if err != nil {
 		return ToolCall{}, err
 	}
-	if err := s.changed(ctx, result, id); err != nil {
+	if err := s.changed(ctx, updated, id); err != nil {
 		return ToolCall{}, err
 	}
 	return s.GetToolCall(ctx, id)
 }
 
+// RejectReviewed records that the user saw a result and did not send it.
+func (s *Store) RejectReviewed(ctx context.Context, id int64, reason string) (ToolCall, error) {
+	return s.closeReviewed(ctx, id, ToolCallRejected, DecisionReject, strings.TrimSpace(reason))
+}
+
 // ExpireReviewToolCall closes one withheld result because nobody is left to receive it.
 func (s *Store) ExpireReviewToolCall(ctx context.Context, id int64, reason string) (ToolCall, error) {
-	now := time.Now().UTC()
+	return s.closeReviewed(ctx, id, ToolCallExpired, DecisionExpire, reason)
+}
+
+func (s *Store) closeReviewed(ctx context.Context, id int64, status, decision, reason string) (ToolCall, error) {
+	now := formatTime(time.Now().UTC())
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE tool_calls SET
 			status = ?,
@@ -327,7 +330,7 @@ func (s *Store) ExpireReviewToolCall(ctx context.Context, id int64, reason strin
 			decided_at = ?,
 			finished_at = ?
 		WHERE id = ? AND status = ?
-	`, ToolCallExpired, DecisionExpire, reason, formatTime(now), formatTime(now), formatTime(now), id, ToolCallReview)
+	`, status, decision, reason, now, now, now, id, ToolCallReview)
 	if err != nil {
 		return ToolCall{}, err
 	}
@@ -338,7 +341,7 @@ func (s *Store) ExpireReviewToolCall(ctx context.Context, id int64, reason strin
 }
 
 // ExpireReviewToolCalls closes withheld results after a restart.
-// The result stays, so history still shows what ran.
+// Older versions stored the result before the user decided, so it is cleared.
 func (s *Store) ExpireReviewToolCalls(ctx context.Context, reason string) error {
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, `
@@ -346,6 +349,10 @@ func (s *Store) ExpireReviewToolCalls(ctx context.Context, reason string) error 
 			status = ?,
 			decision = ?,
 			decision_reason = ?,
+			result = NULL,
+			output_file_path = NULL,
+			output_preview = '',
+			output_characters = 0,
 			updated_at = ?,
 			decided_at = ?,
 			finished_at = ?

@@ -61,39 +61,35 @@ func (s *Server) handlePutOutputLimit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"characters": *body.Characters})
 }
 
-// prepareOutput fixes the delivery format when a successful result is ready.
-// Review and MCP delivery reuse the persisted path, even if settings change.
-func (s *Server) prepareOutput(call db.ToolCall) db.ToolCallOutput {
-	if s.store == nil || call.Result == nil || call.ExecutionStatus == nil || *call.ExecutionStatus != db.ExecutionOK ||
-		(call.Status != db.ToolCallReview && call.Status != db.ToolCallApproved) {
+func overLimit(raw string, limit int) bool {
+	return limit > 0 && utf8.RuneCountInString(raw) > limit
+}
+
+// prepareOutput fixes the delivery format of a successful result the user agreed
+// to send. A result over the limit is written to a file for the agent to read.
+func (s *Server) prepareOutput(call db.ToolCall, limit int) db.ToolCallOutput {
+	if call.Status != db.ToolCallApproved || call.Result == nil || call.ExecutionStatus == nil || *call.ExecutionStatus != db.ExecutionOK {
 		return db.ToolCallOutput{}
 	}
-	if call.Output != nil {
-		return *call.Output
-	}
-	ctx := context.Background()
-	output := db.ToolCallOutput{}
-	limit := s.outputLimit(ctx)
 	raw := *call.Result
-	if limit > 0 {
-		count := utf8.RuneCountInString(raw)
-		if count > limit {
-			if path, err := saveOutput(os.TempDir(), call.ID, raw); err == nil {
-				previewEnd := len(raw)
-				previewChars := min(limit, 500)
-				seen := 0
-				for index := range raw {
-					if seen == previewChars {
-						previewEnd = index
-						break
-					}
-					seen++
-				}
-				output = db.ToolCallOutput{FilePath: path, Preview: raw[:previewEnd], TotalCharacters: count}
-			}
-		}
+	if !overLimit(raw, limit) {
+		return db.ToolCallOutput{}
 	}
-	return output
+	path, err := saveOutput(os.TempDir(), call.ID, raw)
+	if err != nil {
+		return db.ToolCallOutput{}
+	}
+	previewEnd := len(raw)
+	previewChars := min(limit, 500)
+	seen := 0
+	for index := range raw {
+		if seen == previewChars {
+			previewEnd = index
+			break
+		}
+		seen++
+	}
+	return db.ToolCallOutput{FilePath: path, Preview: raw[:previewEnd], TotalCharacters: utf8.RuneCountInString(raw)}
 }
 
 // clientOutcome changes delivery only. History and result review keep the full result.
@@ -169,7 +165,7 @@ func (s *Server) handleOpenOutputFile(w http.ResponseWriter, r *http.Request) {
 		writeApprovalError(w, err)
 		return
 	}
-	if (call.Status != db.ToolCallReview && call.Status != db.ToolCallApproved) || call.Output == nil || call.Output.FilePath == "" {
+	if call.Status != db.ToolCallApproved || call.Output == nil || call.Output.FilePath == "" {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no saved output for this call"})
 		return
 	}

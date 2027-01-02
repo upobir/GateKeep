@@ -17,6 +17,19 @@ var errCallID = errors.New("no request id is available")
 type openRequest struct {
 	call   db.ToolCall // the copy that is shown and run
 	answer chan db.ToolCall
+	result *heldResult // set after See Results
+}
+
+// heldResult is what a command returned, before the user agreed to send it.
+// It is never written to the database or to a file.
+type heldResult struct {
+	status string
+	text   string
+	limit  int // the output limit when the result arrived
+}
+
+func (r heldResult) truncated() bool {
+	return r.status == db.ExecutionOK && overLimit(r.text, r.limit)
 }
 
 func (s *Server) queueCall(ctx context.Context, call db.ToolCall) (openRequest, error) {
@@ -56,7 +69,35 @@ func (s *Server) trustedCall(call db.ToolCall) (db.ToolCall, bool) {
 	if !ok {
 		return call, false
 	}
-	return withRequest(call, request.call), true
+	call = withRequest(call, request.call)
+	if call.Status == db.ToolCallReview {
+		call.Result = nil
+		call.Output = nil
+		if request.result != nil {
+			call.ExecutionStatus = &request.result.status
+			call.Result = &request.result.text
+		}
+	}
+	return call, true
+}
+
+func (s *Server) setHeldResult(id int64, result *heldResult) {
+	s.requestsMu.Lock()
+	defer s.requestsMu.Unlock()
+	if request, ok := s.requests[id]; ok {
+		request.result = result
+		s.requests[id] = request
+	}
+}
+
+func (s *Server) heldResult(id int64) (heldResult, bool) {
+	s.requestsMu.Lock()
+	defer s.requestsMu.Unlock()
+	request, ok := s.requests[id]
+	if !ok || request.result == nil {
+		return heldResult{}, false
+	}
+	return *request.result, true
 }
 
 // withRequest returns call asking for exactly what request asked for.

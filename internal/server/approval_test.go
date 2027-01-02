@@ -555,7 +555,7 @@ func TestSeeResultsSendAndReject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.Status != db.ToolCallRejected || stored.Decision == nil || *stored.Decision != db.DecisionReject || stored.DecisionReason == nil || *stored.DecisionReason != "do not share" || stored.ExecutionStatus == nil || *stored.ExecutionStatus != db.ExecutionOK || stored.Result == nil || *stored.Result != "true" {
+	if stored.Status != db.ToolCallRejected || stored.Decision == nil || *stored.Decision != db.DecisionReject || stored.DecisionReason == nil || *stored.DecisionReason != "do not share" || stored.ExecutionStatus == nil || *stored.ExecutionStatus != db.ExecutionOK || stored.Result != nil {
 		t.Fatalf("stored reject = %+v", stored)
 	}
 }

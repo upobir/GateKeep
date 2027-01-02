@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { apiFetch, errorMessage, postJSON } from '../auth.ts'
+import { apiFetch, errorMessage, postJSON, sendRequest } from '../auth.ts'
 import { mysqlPlugin } from './mysql.tsx'
 import { pluginFor, resourceLabel, resourcePlugins, type ResourcePlugin } from './registry.ts'
 
@@ -161,7 +161,7 @@ function ResourceView({
       setConfirmDelete(true)
       return
     }
-    const response = await apiFetch(`/api/resources/${resource.id}`, { method: 'DELETE' })
+    const response = await sendRequest(`/api/resources/${resource.id}`, { method: 'DELETE' })
     if (!response.ok) {
       setError(await errorMessage(response))
       return
@@ -315,7 +315,7 @@ function ResourceForm({
       return
     }
     const response = resource
-      ? await apiFetch(`/api/resources/${resource.id}`, {
+      ? await sendRequest(`/api/resources/${resource.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload()),
@@ -363,7 +363,7 @@ function ResourceForm({
         <input
           value={name}
           required
-          pattern="[A-Za-z0-9_-]+"
+          pattern="[A-Za-z0-9_\-]+"
           title="Letters, digits, underscore, and hyphen only."
           onChange={(event) => {
             const next = event.target.value
