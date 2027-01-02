@@ -81,7 +81,7 @@ export function useLiveStatus(onEnd: (why: SessionEnd) => void): { status: LiveS
       if (signal.aborted) {
         return
       }
-      setStatus((current) => ({ ...current, server: 'reconnecting' }))
+      setStatus({ server: 'reconnecting', database: 'unknown' })
       retryTimer = window.setTimeout(() => void connect(), retryMs)
       retryMs = Math.min(retryMs * 2, maxRetryMs)
     }

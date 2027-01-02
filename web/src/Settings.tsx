@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { apiFetch, errorMessage, type AuthInfo } from './auth.ts'
+import { apiFetch, errorMessage, sendRequest, type AuthInfo } from './auth.ts'
 
 export function Settings({ auth, onChange }: { auth: AuthInfo; onChange: () => void }) {
   const [minutes, setMinutes] = useState(String(Math.round(auth.unlockDurationSeconds / 60)))
@@ -10,7 +10,7 @@ export function Settings({ auth, onChange }: { auth: AuthInfo; onChange: () => v
     event.preventDefault()
     setMessage('')
     setError('')
-    const response = await apiFetch('/api/settings/unlock-duration', {
+    const response = await sendRequest('/api/settings/unlock-duration', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ seconds: Number(minutes) * 60 }),
@@ -79,7 +79,7 @@ function ApprovalTimeout() {
     event.preventDefault()
     setMessage('')
     setError('')
-    const response = await apiFetch('/api/settings/approval-timeout', {
+    const response = await sendRequest('/api/settings/approval-timeout', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ seconds: Number(seconds) }),
@@ -138,7 +138,7 @@ function RecentWindow() {
     event.preventDefault()
     setMessage('')
     setError('')
-    const response = await apiFetch('/api/settings/recent-window', {
+    const response = await sendRequest('/api/settings/recent-window', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ count: Number(count), unit }),
@@ -220,7 +220,7 @@ function Instructions() {
     event.preventDefault()
     setMessage('')
     setError('')
-    const response = await apiFetch('/api/settings/instructions', {
+    const response = await sendRequest('/api/settings/instructions', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
@@ -235,7 +235,7 @@ function Instructions() {
   async function reset() {
     setMessage('')
     setError('')
-    const response = await apiFetch('/api/settings/instructions', { method: 'DELETE' })
+    const response = await sendRequest('/api/settings/instructions', { method: 'DELETE' })
     if (!response.ok) {
       setError(await errorMessage(response))
       return
@@ -291,7 +291,7 @@ function ListenPort() {
     event.preventDefault()
     setMessage('')
     setError('')
-    const response = await apiFetch('/api/settings/port', {
+    const response = await sendRequest('/api/settings/port', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ port: Number(port) }),
@@ -351,7 +351,7 @@ function ExecutionTimeout() {
     event.preventDefault()
     setMessage('')
     setError('')
-    const response = await apiFetch('/api/settings/execution-timeout', {
+    const response = await sendRequest('/api/settings/execution-timeout', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ seconds: Number(seconds) }),
@@ -412,7 +412,7 @@ function OutputLimit() {
     setMessage('')
     setError('')
     try {
-      const response = await apiFetch('/api/settings/output-limit', {
+      const response = await sendRequest('/api/settings/output-limit', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ characters: Number(characters) }),
