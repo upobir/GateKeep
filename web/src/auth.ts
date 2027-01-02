@@ -5,16 +5,42 @@ export type AuthInfo = {
   databasePath?: string
 }
 
+// The session token stays in this page's memory. It is never stored, so a
+// reload or a new tab has to unlock again, and unlocking there ends this session.
+let token = ''
+
+// apiFetch sends the session token. Use it for every /api request.
+export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+  return fetch(path, { ...init, headers, credentials: 'omit' })
+}
+
+// openSession sets up or unlocks GateKeep and keeps the new token.
+export async function openSession(path: '/api/setup' | '/api/unlock', body: unknown): Promise<Response> {
+  const response = await postJSON(path, body)
+  if (response.ok) {
+    token = ((await response.clone().json()) as { token: string }).token
+  }
+  return response
+}
+
 export async function getAuth(): Promise<AuthInfo> {
-  const response = await fetch('/api/auth')
+  const response = await apiFetch('/api/auth')
   if (!response.ok) {
     throw new Error('Could not reach GateKeep')
   }
-  return response.json() as Promise<AuthInfo>
+  const auth = (await response.json()) as AuthInfo
+  if (auth.state !== 'unlocked') {
+    token = ''
+  }
+  return auth
 }
 
 export async function postJSON(path: string, body: unknown): Promise<Response> {
-  return fetch(path, {
+  return apiFetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

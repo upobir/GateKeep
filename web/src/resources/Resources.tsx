@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { errorMessage, postJSON } from '../auth.ts'
+import { apiFetch, errorMessage, postJSON } from '../auth.ts'
 import { mysqlPlugin } from './mysql.tsx'
 import { pluginFor, resourceLabel, resourcePlugins, type ResourcePlugin } from './registry.ts'
 
@@ -43,7 +43,7 @@ export function Resources() {
   const [error, setError] = useState('')
 
   async function reload() {
-    const response = await fetch('/api/resources')
+    const response = await apiFetch('/api/resources')
     if (!response.ok) {
       setError(await errorMessage(response))
       return
@@ -66,7 +66,7 @@ export function Resources() {
           resource={viewed}
           plugin={viewPlugin}
           onEdit={() => {
-            fetch(`/api/resources/${viewed.id}`)
+            apiFetch(`/api/resources/${viewed.id}`)
               .then(async (response) => {
                 if (!response.ok) {
                   setError(await errorMessage(response))
@@ -157,7 +157,7 @@ function ResourceView({
       setConfirmDelete(true)
       return
     }
-    const response = await fetch(`/api/resources/${resource.id}`, { method: 'DELETE' })
+    const response = await apiFetch(`/api/resources/${resource.id}`, { method: 'DELETE' })
     if (!response.ok) {
       setError(await errorMessage(response))
       return
@@ -228,7 +228,7 @@ function ResourceForm({
   const [testing, setTesting] = useState(false)
   useEffect(() => {
     let cancelled = false
-    fetch('/api/resource-types').then(async (response) => {
+    apiFetch('/api/resource-types').then(async (response) => {
       if (!response.ok) {
         throw new Error(await errorMessage(response))
       }
@@ -297,7 +297,7 @@ function ResourceForm({
       return
     }
     const response = resource
-      ? await fetch(`/api/resources/${resource.id}`, {
+      ? await apiFetch(`/api/resources/${resource.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload()),
@@ -409,7 +409,7 @@ function CacheList({ resourceID }: { resourceID: number }) {
   useEffect(() => {
     let stop = false
     async function load() {
-      const response = await fetch(`/api/resources/${resourceID}/cache`)
+      const response = await apiFetch(`/api/resources/${resourceID}/cache`)
       if (stop) {
         return
       }
@@ -441,7 +441,7 @@ function CacheList({ resourceID }: { resourceID: number }) {
 
   async function clear(name: string) {
     setError('')
-    const response = await fetch(`/api/resources/${resourceID}/cache/${encodeURIComponent(name)}`, {
+    const response = await apiFetch(`/api/resources/${resourceID}/cache/${encodeURIComponent(name)}`, {
       method: 'DELETE',
     })
     if (!response.ok) {
@@ -509,7 +509,7 @@ function ResourceTextForm({ resource, onSaved }: { resource: Resource; onSaved: 
     setError('')
     setMessage('')
     try {
-      const response = await fetch(`/api/resources/${resource.id}/text`, {
+      const response = await apiFetch(`/api/resources/${resource.id}/text`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),

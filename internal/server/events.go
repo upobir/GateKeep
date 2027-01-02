@@ -60,6 +60,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 
+	// The session is checked again below, because this stream can outlive it.
+	token := sessionToken(r)
 	events, cancel := s.hub.subscribe()
 	defer cancel()
 
@@ -76,6 +78,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-heartbeat.C:
+			if !s.vault.Valid(token) {
+				return
+			}
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 				return
 			}
@@ -84,10 +89,17 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
+			valid := s.vault.Valid(token)
+			if !valid && ev.name != "auth" {
+				return
+			}
 			if err := writeEvent(w, ev.name, ev.data); err != nil {
 				return
 			}
 			flusher.Flush()
+			if !valid {
+				return
+			}
 		}
 	}
 }

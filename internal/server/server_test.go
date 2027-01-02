@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,11 +99,7 @@ func TestHealthAndEvents(t *testing.T) {
 		srv.Shutdown(ctx)
 	})
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &http.Client{Timeout: 15 * time.Second, Jar: jar}
+	client := uiClient(15 * time.Second)
 	locked, err := http.Get(srv.URL() + "/api/health")
 	if err != nil {
 		t.Fatal(err)
@@ -234,11 +229,7 @@ func TestResourceCRUDAndConnection(t *testing.T) {
 		srv.Shutdown(ctx)
 	})
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &http.Client{Timeout: 15 * time.Second, Jar: jar}
+	client := uiClient(15 * time.Second)
 	setup, err := client.Post(srv.URL()+"/api/setup", "application/json", strings.NewReader(`{"password":"correct horse","confirm":"correct horse"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -361,11 +352,7 @@ func TestShutdownClosesEventStream(t *testing.T) {
 		serveDone <- srv.Serve()
 	}()
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &http.Client{Jar: jar}
+	client := uiClient(0)
 	setup, err := client.Post(srv.URL()+"/api/setup", "application/json", strings.NewReader(`{"password":"correct horse","confirm":"correct horse"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -440,11 +427,7 @@ func TestPasswordChangeKeepsSecrets(t *testing.T) {
 		srv.Shutdown(ctx)
 	})
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &http.Client{Timeout: 15 * time.Second, Jar: jar}
+	client := uiClient(15 * time.Second)
 	setup, err := client.Post(srv.URL()+"/api/setup", "application/json", strings.NewReader(`{"password":"correct horse","confirm":"correct horse"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -522,11 +505,7 @@ func TestSecondUnlockInvalidatesFirstSession(t *testing.T) {
 		srv.Shutdown(ctx)
 	})
 
-	firstJar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := &http.Client{Timeout: 5 * time.Second, Jar: firstJar}
+	first := uiClient(5 * time.Second)
 	setup, err := first.Post(srv.URL()+"/api/setup", "application/json", strings.NewReader(`{"password":"correct horse","confirm":"correct horse"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -536,11 +515,7 @@ func TestSecondUnlockInvalidatesFirstSession(t *testing.T) {
 		t.Fatalf("setup = %d", setup.StatusCode)
 	}
 
-	secondJar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second := &http.Client{Timeout: 5 * time.Second, Jar: secondJar}
+	second := uiClient(5 * time.Second)
 	unlock, err := second.Post(srv.URL()+"/api/unlock", "application/json", strings.NewReader(`{"password":"correct horse"}`))
 	if err != nil {
 		t.Fatal(err)

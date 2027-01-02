@@ -165,7 +165,7 @@ func New(port int, store *db.Store) (*Server, error) {
 	mux.HandleFunc("/mcp", srv.handleMCP)
 	mux.Handle("/", spaHandler(content))
 	srv.http = &http.Server{
-		Handler: mux,
+		Handler: srv.guard(mux),
 		BaseContext: func(net.Listener) context.Context {
 			return baseCtx
 		},

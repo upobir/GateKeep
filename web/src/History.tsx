@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { errorMessage } from './auth.ts'
+import { apiFetch, errorMessage } from './auth.ts'
 import { CallList, type Approval } from './Queue.tsx'
 
 export function History({ tick }: { tick: number }) {
@@ -10,7 +10,7 @@ export function History({ tick }: { tick: number }) {
   const now = useNow()
 
   const load = useCallback(async () => {
-    const response = await fetch('/api/history')
+    const response = await apiFetch('/api/history')
     if (!response.ok) {
       setError(await errorMessage(response))
       return
@@ -29,7 +29,7 @@ export function History({ tick }: { tick: number }) {
   async function clear() {
     setClearing(true)
     setError('')
-    const response = await fetch('/api/history', { method: 'DELETE' })
+    const response = await apiFetch('/api/history', { method: 'DELETE' })
     setClearing(false)
     setConfirming(false)
     if (!response.ok) {
