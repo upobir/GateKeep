@@ -284,11 +284,14 @@ function ApprovalCard({
             rememberAs={`result:${call.resourceType ?? ''}`}
           />
         ) : null}
-        {result && call.truncated && call.resultFilePath ? (
+        {reviewing && call.truncated ? (
           <div className="result-delivery">
-            <p>{reviewing
-              ? 'The client will see a truncated preview and this file path when you send the results.'
-              : 'The client was sent a truncated preview and this file path.'}</p>
+            <p>This result is large. The agent will get a short preview and a file with the full result.</p>
+          </div>
+        ) : null}
+        {!open && result && call.truncated && call.resultFilePath ? (
+          <div className="result-delivery">
+            <p>The client was sent a truncated preview and this file path.</p>
             <button type="button" className="result-file-link" disabled={openingFile}
               onClick={() => void openResultFile()} title="Open saved JSON result in its default app">
               <code>{call.resultFilePath}</code>
@@ -368,7 +371,7 @@ function CallBadges({ call }: { call: Approval }) {
   const stamp = call.finishedAt || call.decidedAt
   return (
     <div className="call-meta">
-      {decision ? <span className={`badge badge-${decision.toLowerCase()}`}>{decision}</span> : null}
+      {decision ? <span className={`badge badge-${decision.toLowerCase()}`}>{decision}{withheldResult(call) ? ' after seeing results' : ''}</span> : null}
       {outcome ? <span className={`badge badge-${outcome.toLowerCase().replace(' ', '-')}`}>{outcome}</span> : null}
       {call.truncated ? <span className="badge badge-truncated">Truncated</span> : null}
       {stamp ? <time className="time-left">{when(stamp)}</time> : null}
@@ -390,6 +393,13 @@ function decisionBadge(call: Approval) {
     return 'Cancelled'
   }
   return ''
+}
+
+// withheldResult is true when the command ran but its result was never sent.
+// An expired call with a stored error is one that GateKeep stopped mid-run.
+function withheldResult(call: Approval) {
+  const ran = call.executionStatus === 'ok' || call.executionStatus === 'error'
+  return ran && (call.decision === 'reject' || (call.decision === 'expire' && !(call.executionStatus === 'error' && call.result)))
 }
 
 function outcomeBadge(call: Approval) {

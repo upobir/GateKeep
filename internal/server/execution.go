@@ -238,35 +238,37 @@ func (s *Server) finishStop(call db.ToolCall, hold bool, reason string, timedOut
 }
 
 // holdResult keeps a finished command on the queue until the user sends or rejects it.
+// The database learns only that the command ran.
 func (s *Server) holdResult(call db.ToolCall, value any, execErr error) (db.ToolCall, error) {
+	status, result := executionResult(value, execErr)
+	s.setHeldResult(call.ID, &heldResult{status: status, text: result, limit: s.outputLimit(context.Background())})
 	call.Status = db.ToolCallReview
 	call.Decision = nil
 	call.DecisionReason = nil
 	call.DecidedAt = nil
 	call.FinishedAt = nil
-	status := db.ExecutionOK
-	var result string
-	switch {
-	case execErr != nil:
-		status = db.ExecutionError
-		result = execErr.Error()
-	default:
-		raw, err := json.Marshal(value)
-		if err != nil {
-			status = db.ExecutionError
-			result = err.Error()
-		} else {
-			result = string(raw)
-		}
-	}
 	call.ExecutionStatus = &status
-	call.Result = &result
-	output := s.prepareOutput(call)
-	call.Output = &output
+	call.Result = nil
+	call.Output = nil
 	if err := s.store.UpdateToolCall(context.Background(), call); err != nil {
+		s.setHeldResult(call.ID, nil)
 		return call, err
 	}
 	return call, nil
+}
+
+func executionResult(value any, execErr error) (status, result string) {
+	if errors.Is(execErr, errExecutionTimeout) {
+		return db.ExecutionTimeout, execErr.Error()
+	}
+	if execErr != nil {
+		return db.ExecutionError, execErr.Error()
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return db.ExecutionError, err.Error()
+	}
+	return db.ExecutionOK, string(raw)
 }
 
 func (s *Server) finishCancelled(call db.ToolCall, reason string) (db.ToolCall, error) {
@@ -292,27 +294,10 @@ func (s *Server) finishExecution(call db.ToolCall, value any, execErr error) (db
 	now := time.Now().UTC()
 	call.Status = db.ToolCallApproved
 	call.FinishedAt = &now
-	status := db.ExecutionOK
-	var result string
-	switch {
-	case errors.Is(execErr, errExecutionTimeout):
-		status = db.ExecutionTimeout
-		result = execErr.Error()
-	case execErr != nil:
-		status = db.ExecutionError
-		result = execErr.Error()
-	default:
-		raw, err := json.Marshal(value)
-		if err != nil {
-			status = db.ExecutionError
-			result = err.Error()
-		} else {
-			result = string(raw)
-		}
-	}
+	status, result := executionResult(value, execErr)
 	call.ExecutionStatus = &status
 	call.Result = &result
-	output := s.prepareOutput(call)
+	output := s.prepareOutput(call, s.outputLimit(context.Background()))
 	call.Output = &output
 	if err := s.store.UpdateToolCall(context.Background(), call); err != nil {
 		return call, err

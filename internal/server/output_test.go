@@ -51,7 +51,7 @@ func TestOutputDelivery(t *testing.T) {
 				t.Fatal(err)
 			}
 			call := storedOutput(t, store, tc.raw)
-			output := srv.prepareOutput(call)
+			output := srv.prepareOutput(call, tc.limit)
 			call.Output = &output
 			if err := store.UpdateToolCall(context.Background(), call); err != nil {
 				t.Fatal(err)
@@ -161,7 +161,7 @@ func TestOutputWriteFailureReturnsFullResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := storedOutput(t, store, `{"number":1234567890123456789}`)
-	output := srv.prepareOutput(call)
+	output := srv.prepareOutput(call, 1)
 	call.Output = &output
 	got := srv.clientOutcome(call, decisionOutcome(call))
 	if got.Truncated || got.FilePath != "" || got.JSON() != `{"ok":true,"kind":"tool_call_successful","result":{"number":1234567890123456789}}` {
@@ -227,67 +227,38 @@ func storedOutput(t *testing.T, store *db.Store, raw string) db.ToolCall {
 	return call
 }
 
-func TestOutputReviewAndSentViewsUseSamePath(t *testing.T) {
+func TestSentOutputIsReadBackFromHistory(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	ctx := context.Background()
-	for _, review := range []bool{true, false} {
-		t.Run(strconv.FormatBool(review), func(t *testing.T) {
-			store := openMCPStore(t)
-			srv := &Server{store: store}
-			if _, err := store.PutSetting(ctx, outputLimitKey, "5"); err != nil {
-				t.Fatal(err)
-			}
-			call := storedOutput(t, store, `null`)
-			value := map[string]any{"password": "*****", "items": []int{1, 2, 3}}
-			var err error
-			if review {
-				call, err = srv.holdResult(call, value, nil)
-			} else {
-				call, err = srv.finishExecution(call, value, nil)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			view := srv.presentApproval(ctx, call)
-			if !view.Truncated || view.ResultFilePath == "" || view.Result != *call.Result {
-				t.Fatalf("ready view = %+v", view)
-			}
-			path := view.ResultFilePath
-			raw, err := os.ReadFile(path)
-			if err != nil || string(raw) != *call.Result {
-				t.Fatalf("prepared file = %s, %v", raw, err)
-			}
-			// Changing settings after review must not change the path the user saw.
-			if _, err := store.PutSetting(ctx, outputLimitKey, "0"); err != nil {
-				t.Fatal(err)
-			}
-			if review {
-				call, err = store.FinishReview(ctx, call.ID, db.DecisionApprove, "")
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			outcome := srv.clientOutcome(call, decisionOutcome(call))
-			if !outcome.Truncated || outcome.FilePath != path {
-				t.Fatalf("client = %+v", outcome)
-			}
-			// A new server instance reads persisted delivery data for queue/history.
-			fresh := &Server{store: store}
-			persisted, err := store.GetToolCall(ctx, call.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sentView := fresh.presentApproval(ctx, persisted)
-			if !sentView.Truncated || sentView.ResultFilePath != outcome.FilePath || sentView.Result != *call.Result {
-				t.Fatalf("sent view = %+v", sentView)
-			}
-			// Withheld results must not be labelled as sent/truncated in history.
-			call.Status = db.ToolCallRejected
-			rejected := fresh.presentApproval(ctx, call)
-			if rejected.Truncated || rejected.ResultFilePath != "" {
-				t.Fatal("rejected result shown as sent")
-			}
-		})
+	store := openMCPStore(t)
+	srv := &Server{store: store}
+	if _, err := store.PutSetting(ctx, outputLimitKey, "5"); err != nil {
+		t.Fatal(err)
+	}
+	call, err := srv.finishExecution(storedOutput(t, store, `null`), map[string]any{"password": "*****", "items": []int{1, 2, 3}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome := srv.clientOutcome(call, decisionOutcome(call))
+	raw, err := os.ReadFile(outcome.FilePath)
+	if err != nil || !outcome.Truncated || string(raw) != *call.Result {
+		t.Fatalf("client = %+v, file = %s, %v", outcome, raw, err)
+	}
+	// A new server instance reads persisted delivery data for queue/history.
+	fresh := &Server{store: store}
+	persisted, err := store.GetToolCall(ctx, call.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := fresh.presentApproval(ctx, persisted)
+	if !view.Truncated || view.ResultFilePath != outcome.FilePath || view.Result != *call.Result {
+		t.Fatalf("sent view = %+v", view)
+	}
+	// Withheld results must not be labelled as sent/truncated in history.
+	call.Status = db.ToolCallRejected
+	rejected := fresh.presentApproval(ctx, call)
+	if rejected.Truncated || rejected.ResultFilePath != "" {
+		t.Fatal("rejected result shown as sent")
 	}
 }
 
@@ -346,7 +317,7 @@ func TestSavedOutputOpensNativeApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := storedOutput(t, store, `null`)
-	call, err := srv.holdResult(call, map[string]string{"value": "বাংলা🙂", "secret": "*****"}, nil)
+	call, err := srv.finishExecution(call, map[string]string{"value": "বাংলা🙂", "secret": "*****"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,30 +330,21 @@ func TestSavedOutputOpensNativeApp(t *testing.T) {
 	if locked.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("locked access = %d", locked.StatusCode)
 	}
-	for _, status := range []string{db.ToolCallReview, db.ToolCallApproved} {
-		if status == db.ToolCallApproved {
-			call, err = store.FinishReview(ctx, call.ID, db.DecisionApprove, "")
-			if err != nil {
-				t.Fatal(err)
-			}
+	resp, err := client.Post(endpoint, "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("native open = %d", resp.StatusCode)
+	}
+	select {
+	case path := <-opened:
+		if path != call.Output.FilePath {
+			t.Fatalf("opened %q instead of %q", path, call.Output.FilePath)
 		}
-		resp, err := client.Post(endpoint, "application/json", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusNoContent {
-			t.Fatalf("native open (%s): status=%d", status, resp.StatusCode)
-		}
-		select {
-		case path := <-opened:
-			if path != call.Output.FilePath {
-				t.Fatalf("opened %q instead of %q", path, call.Output.FilePath)
-			}
-		default:
-			t.Fatal("native opener was not called")
-		}
-
+	default:
+		t.Fatal("native opener was not called")
 	}
 	failOpen.Store(true)
 	failed, err := client.Post(endpoint, "application/json", nil)

@@ -70,7 +70,7 @@ You can attach notes to each resource, such as a description of its schema, nami
 
 Large results can quickly fill an agent's context window. When a result exceeds 20,000 characters, GateKeep saves it to a temporary JSON file and sends the agent a short preview with the file path. The agent can then read the full result if it needs to.
 
-Nothing is hidden from you: the complete result stays available in GateKeep, marked with a **Truncated** badge and the file path. If you review a result before sending it, you also see exactly what the agent will receive.
+Nothing is hidden from you: the complete result stays available in GateKeep, marked with a **Truncated** badge and the file path. If you review a result before sending it, GateKeep keeps it in memory. It is saved to history or written to a file only when you send it. If you reject it, it is discarded.
 
 To adjust the threshold, change **Settings → MCP output limit (characters)**. A value of `0` removes the limit.
 
